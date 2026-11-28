@@ -7,6 +7,7 @@ import { RequestTimeoutError } from '@/api/client';
 import type { Me, PetType } from '@/api/types';
 import { Button } from '@/components/button';
 import { LoadingView, MessageView } from '@/components/message-view';
+import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
 import { CONNECTION_ERROR, errorMessage } from '@/lib/error-message';
 import { formatWon } from '@/lib/money';
 import { currentMonth, monthTitle } from '@/lib/month';
@@ -163,6 +164,7 @@ export default function SettingsScreen() {
             <Text style={styles.danger}>회원 탈퇴</Text>
           </Pressable>
         </View>
+        <PrivacyPolicyLink />
         {error && <Text style={styles.error}>{error}</Text>}
       </ScrollView>
     </SafeAreaView>

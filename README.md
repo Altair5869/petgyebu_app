@@ -117,7 +117,7 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 | `goals/category-goals.yaml` | 이번 달 통계 → 목표 정하기(식비 50,000·카페 10,000) → "남았어요" 줄 → 카페 12,000원 기록 → "넘었어요" 줄 → 카페 목표 줄로 카테고리 지출 화면 | `first-login` 직후 |
 | `insights/weekly-insights.yaml` | 홈의 "이번 주 돌아보기" → 지출 없음 안내 → 카페 12,000원 기록 → 늘어난 카테고리 요약·카테고리별 변화·예측 카드 | `first-login` 직후 |
 | `settings/change-pet-and-budget.yaml` | 설정에서 펫을 강아지로, 이번 달 예산을 450,000원으로 바꾸고 홈에 반영 | `first-login` 직후 |
-| `settings/logout.yaml` | 로그아웃 → 로그인 화면 → 다시 로그인하면 홈 | 홈이 보이는 계정 |
+| `settings/logout.yaml` | 설정에 개인정보처리방침 링크 → 로그아웃 → 로그인 화면(만 14세 미만 안내·개인정보처리방침 링크) → 다시 로그인하면 홈 | 홈이 보이는 계정 |
 | `settings/delete-account.yaml` | 탈퇴 취소, 탈퇴 → 로그인 화면 → 같은 ID로 새 계정(펫 선택부터) | 홈이 보이는 계정 |
 | `expenses/validation.yaml` | 빈 금액·101자 메모는 저장 비활성 | 홈 |
 | `expenses/paging.yaml` | 25건 통계 화면 무한 스크롤 | 새 개발용 ID, 아래 "이번 달 지출 25건 넣기" |

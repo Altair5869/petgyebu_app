@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { openBrowserAsync } from 'expo-web-browser';
 
 import { ApiError } from '@/api/client';
 import SignInScreen from '@/app/sign-in';
@@ -9,6 +10,8 @@ const mockSignIn = jest.fn();
 jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ signIn: mockSignIn }),
 }));
+
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -68,4 +71,13 @@ test('stays quiet and lets the user retry after cancelling the login window', as
 
   await fireEvent.press(screen.getByRole('button', { name: '카카오 로그인' }));
   expect(mockSignIn).toHaveBeenCalledTimes(2);
+});
+
+test('tells users under 14 that they cannot sign up and opens the privacy policy', async () => {
+  await render(<SignInScreen />);
+
+  screen.getByText('만 14세 미만은 가입할 수 없어요.');
+  await fireEvent.press(screen.getByRole('link', { name: '개인정보처리방침' }));
+
+  expect(openBrowserAsync).toHaveBeenCalledWith('https://altair5869.github.io/petgyebu-policy/privacy');
 });

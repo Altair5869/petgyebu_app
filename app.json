@@ -10,12 +10,16 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.altair.petgyebu",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
         "CFBundleDisplayName": "펫계부"
       }
     },
     "android": {
       "package": "com.altair.petgyebu",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

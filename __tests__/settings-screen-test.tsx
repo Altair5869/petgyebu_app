@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { openBrowserAsync } from 'expo-web-browser';
 import { Alert } from 'react-native';
 
 import { RequestTimeoutError } from '@/api/client';
@@ -13,6 +14,8 @@ const mockDeleteAccount = jest.fn();
 jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ api: mockApi, signOut: mockSignOut, deleteAccount: mockDeleteAccount }),
 }));
+
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));
 
 let mockStackOptions: { gestureEnabled?: boolean; headerBackVisible?: boolean } | undefined;
 let mockFocusEffect: (() => void) | undefined;
@@ -106,6 +109,15 @@ test('opens the budget edit screen', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: '변경' }));
 
   expect(router.push).toHaveBeenCalledWith('/settings/budget');
+});
+
+test('opens the privacy policy', async () => {
+  await render(<SettingsScreen />);
+  await screen.findByText('카카오로 로그인됨');
+
+  await fireEvent.press(screen.getByRole('link', { name: '개인정보처리방침' }));
+
+  expect(openBrowserAsync).toHaveBeenCalledWith('https://altair5869.github.io/petgyebu-policy/privacy');
 });
 
 test('signs out with the signed-in provider', async () => {

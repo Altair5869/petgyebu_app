@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Provider } from '@/api/types';
 import { PetImage } from '@/components/pet-image';
+import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
 import { SocialLoginButton } from '@/components/social-login-button';
 import { errorMessage } from '@/lib/error-message';
 import { useSession } from '@/session/session-provider';
@@ -67,6 +68,8 @@ export default function SignInScreen() {
             disabled={pending !== null}
           />
           {error && <Text style={styles.error}>{error}</Text>}
+          <Text style={styles.notice}>만 14세 미만은 가입할 수 없어요.</Text>
+          <PrivacyPolicyLink />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -91,4 +94,5 @@ const styles = StyleSheet.create({
   actions: { gap: 12 },
   invitation: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginBottom: 4 },
   error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.danger, textAlign: 'center' },
+  notice: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: 4 },
 });

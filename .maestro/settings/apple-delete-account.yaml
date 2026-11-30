@@ -3,7 +3,7 @@
 # appleAuthorizationCode로 보내고 bootTestRun이 204를 준다. 삭제 여부는 README의 SQL로 확인한다.
 appId: com.altair.petgyebu
 env:
-  APP_URL: http://127.0.0.1:8081
+  APP_URL: ${APP_URL || 'http://127.0.0.1:8081'}
 ---
 - runFlow: ../subflows/open-app.yaml
 - extendedWaitUntil: { visible: "사용률.*", timeout: 120000 }

@@ -85,7 +85,7 @@ Apple로 가입한 계정은 탈퇴할 때 Apple 토큰도 철회해야 한다(�
   - `PETGYEBU_APPLE_TEAM_ID`, `PETGYEBU_APPLE_KEY_ID`: 공개 값, Cloud Run 환경 변수
   - `PETGYEBU_APPLE_PRIVATE_KEY`: `.p8` 내용(PEM). Secret Manager(서울 단일 복제, 런북 §3 방식)에 넣는다. 로그·에러 메시지에 남기지 않는다
 - 키 설정이 빠져 있어도 앱은 뜨고 Apple 로그인도 된다. 로그인에는 secret이 필요 없다. Apple 사용자 탈퇴만 503이 된다.
-- 로컬 `bootTestRun`: 가짜 Apple 탈퇴 처리기를 둔다. 코드 `ok:<id>`를 받으면 `sub = <id>`로 보고 철회는 성공으로 친다. 그 밖의 코드는 401.
+- 로컬 `bootTestRun`: 가짜 Apple 탈퇴 처리기를 둔다. 코드 `ok:<id>`를 받으면 `sub = <id>`로 보고 철회는 성공으로 친다. 그 밖의 코드는 400 `APPLE_REAUTH_FAILED`.
 
 ### 앱
 

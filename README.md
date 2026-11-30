@@ -75,7 +75,7 @@ GitHub Actions(`.github/workflows/ci.yml`)가 모든 push·PR에서 lint, typech
 1. Maestro 설치: `brew tap mobile-dev-inc/tap && brew install mobile-dev-inc/tap/maestro` (Java 17 이상, Xcode 필요)
 2. 백엔드 `./gradlew bootTestRun` 실행
 3. `.env.local`의 `EXPO_PUBLIC_DEV_LOGIN_ID`를 처음 쓰는 값으로 바꾸고 `npx expo start --clear`로 Metro 실행. `EXPO_PUBLIC_*`는 번들에 들어가므로 값을 바꾸면 Metro를 다시 시작한다(실행 명령 앞에 환경 변수를 붙여도 `.env.local` 값이 우선한다).
-4. iOS 27.0 시뮬레이터를 켜고 개발용 앱을 한 번 설치한다(`npm run ios`). 네이티브 의존성이 바뀌면 다시 설치한다. 시나리오는 `exp+petgyebuapp://?__expo_url=...` 링크(SDK 58 형식)로 앱을 열고 첫 실행 안내를 끈다.
+4. iOS 27.0 시뮬레이터를 켜고 개발용 앱을 한 번 설치한다(`npm run ios`). 네이티브 의존성이 바뀌면 다시 설치한다. Sign in with Apple(`expo-apple-authentication`, `ios.usesAppleSignIn`)이 들어간 뒤로는 그 전에 설치한 개발 빌드에 Apple 버튼이 없으므로 `npx expo prebuild --platform ios --clean` 후 `npm run ios`로 새로 설치한다. 시나리오는 `exp+petgyebuapp://?__expo_url=...` 링크(SDK 58 형식)로 앱을 열고 첫 실행 안내를 끈다.
 5. 로그인 토큰은 키체인에 남아 앱을 다시 열어도 로그인 상태다. 새 계정으로 처음부터 확인하려면 `xcrun simctl terminate <UDID> com.altair.petgyebu && xcrun simctl keychain <UDID> reset`으로 지운다.
 
 **실행**
@@ -119,6 +119,8 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 | `settings/change-pet-and-budget.yaml` | 설정에서 펫을 강아지로, 이번 달 예산을 450,000원으로 바꾸고 홈에 반영 | `first-login` 직후 |
 | `settings/logout.yaml` | 설정에 개인정보처리방침 링크 → 로그아웃 → 로그인 화면(만 14세 미만 안내·개인정보처리방침 링크) → 다시 로그인하면 홈 | 홈이 보이는 계정 |
 | `settings/delete-account.yaml` | 탈퇴 취소, 탈퇴 → 로그인 화면 → 같은 ID로 새 계정(펫 선택부터) | 홈이 보이는 계정 |
+| `onboarding/apple-first-login.yaml` | Apple 버튼으로 로그인 → 고양이 → 예산 300,000원 → 홈 → 설정에 "Apple로 로그인됨" | 새 개발용 ID, 로그인 화면. 개발 빌드는 Apple 시트 없이 `ok:<개발용 ID>`를 보낸다 |
+| `settings/apple-delete-account.yaml` | Apple 계정 탈퇴 취소, 탈퇴 → 로그인 화면(Apple 버튼) | `apple-first-login` 직후. 탈퇴 코드도 `ok:<개발용 ID>`라 bootTestRun이 204를 준다. 아래 SQL로 `APPLE` 행이 사라졌는지 확인한다 |
 | `expenses/validation.yaml` | 빈 금액·101자 메모는 저장 비활성 | 홈 |
 | `expenses/paging.yaml` | 25건 통계 화면 무한 스크롤 | 새 개발용 ID, 아래 "이번 달 지출 25건 넣기" |
 | `expenses/list-server-unavailable.yaml` | 백엔드가 꺼지면 월별 통계에서 오류와 다시 시도 | 홈이 열린 상태, 백엔드 중지 |
@@ -133,6 +135,10 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 # 앱 세션 끊기: 같은 계정으로 다른 곳에서 로그인하면 이전 로그인이 무효가 된다(bootTestRun 전용 가짜 로그인)
 curl -X POST http://localhost:8080/api/v1/auth/login/kakao \
   -H 'Content-Type: application/json' -d '{"credential":"ok:<현재 개발용 ID>"}'
+
+# Apple 계정 탈퇴 확인(apple-delete-account.yaml 뒤): 0이면 삭제됨
+docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \
+  "SELECT count(*) FROM users WHERE provider = 'APPLE' AND provider_user_id = '<개발용 ID>';"
 
 # 직전 달 예산 넣기: 로컬 개발 DB에만 실행
 docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \

@@ -1,4 +1,5 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { login as kakaoLogin, logout as kakaoLogout, unlink as kakaoUnlink } from '@react-native-seoul/kakao-login';
 import { Platform } from 'react-native';
 
@@ -52,6 +53,35 @@ async function googleCredential(): Promise<string> {
   return response.data.idToken;
 }
 
+// requestedScopes: [] - the server only needs the stable `sub`; no name or email is requested.
+async function appleSignIn(): Promise<AppleAuthentication.AppleAuthenticationCredential> {
+  try {
+    return await AppleAuthentication.signInAsync({ requestedScopes: [] });
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'ERR_REQUEST_CANCELED') throw new SocialLoginCancelledError();
+    throw new SocialLoginUnavailableError('apple');
+  }
+}
+
+async function appleCredential(): Promise<string> {
+  const { identityToken } = await appleSignIn();
+  if (!identityToken) throw new SocialLoginUnavailableError('apple');
+  return identityToken;
+}
+
+// Sign in with Apple is iOS only (the Android build has no Apple login).
+export async function isAppleSignInSupported(os: string = Platform.OS): Promise<boolean> {
+  return os === 'ios' && (await AppleAuthentication.isAvailableAsync());
+}
+
+// Account deletion revokes the Apple grant on the server, which needs a fresh authorization code.
+export async function getAppleReauthCode(isDev: boolean = __DEV__, devId: string | null = devLoginId): Promise<string> {
+  if (isDev && devId) return `ok:${devId}`;
+  const { authorizationCode } = await appleSignIn();
+  if (!authorizationCode) throw new SocialLoginUnavailableError('apple');
+  return authorizationCode;
+}
+
 // Development builds with EXPO_PUBLIC_DEV_LOGIN_ID use the backend bootTestRun fake verifier
 // (`ok:<id>`); everything else opens the real Kakao/Google SDK.
 export async function getSocialCredential(
@@ -60,6 +90,7 @@ export async function getSocialCredential(
   devId: string | null = devLoginId,
 ): Promise<string> {
   if (isDev && devId) return `ok:${devId}`;
+  if (provider === 'apple') return appleCredential();
   return provider === 'kakao' ? kakaoCredential() : googleCredential();
 }
 
@@ -79,7 +110,8 @@ async function runSdk(
   kakao: () => Promise<unknown>,
   google: () => Promise<unknown>,
 ): Promise<void> {
-  if (isDev && devId) return;
+  // Apple has no SDK session to end; its grant is revoked by the server on withdrawal.
+  if (provider === 'apple' || (isDev && devId)) return;
   try {
     await (provider === 'kakao' ? kakao() : google());
   } catch {

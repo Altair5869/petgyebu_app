@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Provider } from '@/api/types';
+import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { PetImage } from '@/components/pet-image';
 import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
 import { SocialLoginButton } from '@/components/social-login-button';
 import { errorMessage } from '@/lib/error-message';
 import { useSession } from '@/session/session-provider';
+import { isAppleSignInSupported } from '@/session/social-credential';
 import { SocialLoginCancelledError } from '@/session/social-login-errors';
 import { colors, contentWidth, fonts } from '@/theme';
 
@@ -15,6 +17,18 @@ export default function SignInScreen() {
   const { signIn } = useSession();
   const [pending, setPending] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [appleSupported, setAppleSupported] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    isAppleSignInSupported().then(
+      (supported) => active && setAppleSupported(supported),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handlePress(provider: Provider) {
     if (pending) return;
@@ -55,6 +69,13 @@ export default function SignInScreen() {
         </View>
         <View style={styles.actions}>
           <Text style={styles.invitation}>함께할 펫을 만나보세요</Text>
+          {appleSupported && (
+            <AppleSignInButton
+              onPress={() => void handlePress('apple')}
+              loading={pending === 'apple'}
+              disabled={pending !== null}
+            />
+          )}
           <SocialLoginButton
             provider="kakao"
             onPress={() => void handlePress('kakao')}

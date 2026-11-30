@@ -75,7 +75,18 @@ GitHub Actions(`.github/workflows/ci.yml`)가 모든 push·PR에서 lint, typech
 1. Maestro 설치: `brew tap mobile-dev-inc/tap && brew install mobile-dev-inc/tap/maestro` (Java 17 이상, Xcode 필요)
 2. 백엔드 `./gradlew bootTestRun` 실행
 3. `.env.local`의 `EXPO_PUBLIC_DEV_LOGIN_ID`를 처음 쓰는 값으로 바꾸고 `npx expo start --clear`로 Metro 실행. `EXPO_PUBLIC_*`는 번들에 들어가므로 값을 바꾸면 Metro를 다시 시작한다(실행 명령 앞에 환경 변수를 붙여도 `.env.local` 값이 우선한다).
-4. iOS 27.0 시뮬레이터를 켜고 개발용 앱을 한 번 설치한다(`npm run ios`). 네이티브 의존성이 바뀌면 다시 설치한다. 시나리오는 `exp+petgyebuapp://?__expo_url=...` 링크(SDK 58 형식)로 앱을 열고 첫 실행 안내를 끈다.
+4. iOS 27.0 시뮬레이터를 켜고 개발용 앱을 한 번 설치한다(`npm run ios`). 네이티브 의존성이 바뀌면 다시 설치한다. Sign in with Apple(`expo-apple-authentication`, `ios.usesAppleSignIn`)이 들어간 뒤로는 그 전에 설치한 개발 빌드에 Apple 버튼이 없으므로 `npx expo prebuild --platform ios --clean` 후 새로 설치한다. 시나리오는 `exp+petgyebuapp://?__expo_url=...` 링크(SDK 58 형식)로 앱을 열고 첫 실행 안내를 끈다.
+   - 서명할 팀(유료 Apple Developer Program)이 설정돼 있으면 전처럼 `npm run ios`로 설치한다.
+   - 팀이 없으면 Expo CLI가 시뮬레이터 빌드도 거부한다(`No code signing certificates are available to use.`). `com.apple.developer.applesignin` 엔타이틀먼트가 있으면 시뮬레이터에서도 서명을 요구하기 때문이다. 이때는 아래처럼 ad-hoc 서명으로 빌드해 설치한다.
+
+     ```bash
+     xcodebuild -workspace ios/petgyebuapp.xcworkspace -scheme petgyebuapp -configuration Debug -sdk iphonesimulator \
+       -destination id=<UDID> -derivedDataPath ios/build \
+       CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM=
+     xcrun simctl install <UDID> ios/build/Build/Products/Debug-iphonesimulator/petgyebuapp.app
+     ```
+
+     이 빌드에는 Apple 엔타이틀먼트가 없어 실제 Apple 로그인 시트는 동작하지 않는다. Apple 버튼은 보이고, 개발 경로(`ok:<개발용 ID>`)로만 확인할 수 있다. `CODE_SIGNING_ALLOWED=NO`로 서명을 아예 끄면 키체인을 쓰지 못해 앱이 "서버에 연결할 수 없어요."에서 멈추므로 쓰지 않는다.
 5. 로그인 토큰은 키체인에 남아 앱을 다시 열어도 로그인 상태다. 새 계정으로 처음부터 확인하려면 `xcrun simctl terminate <UDID> com.altair.petgyebu && xcrun simctl keychain <UDID> reset`으로 지운다.
 
 **실행**
@@ -119,13 +130,17 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 | `settings/change-pet-and-budget.yaml` | 설정에서 펫을 강아지로, 이번 달 예산을 450,000원으로 바꾸고 홈에 반영 | `first-login` 직후 |
 | `settings/logout.yaml` | 설정에 개인정보처리방침 링크 → 로그아웃 → 로그인 화면(만 14세 미만 안내·개인정보처리방침 링크) → 다시 로그인하면 홈 | 홈이 보이는 계정 |
 | `settings/delete-account.yaml` | 탈퇴 취소, 탈퇴 → 로그인 화면 → 같은 ID로 새 계정(펫 선택부터) | 홈이 보이는 계정 |
+| `onboarding/apple-first-login.yaml` | Apple 버튼으로 로그인 → 고양이 → 예산 300,000원 → 홈 → 설정에 "Apple로 로그인됨" | 새 개발용 ID, 로그인 화면. 개발 빌드는 Apple 시트 없이 `ok:<개발용 ID>`를 보낸다 |
+| `settings/apple-delete-account.yaml` | Apple 계정 탈퇴 취소, 탈퇴 → 로그인 화면(Apple 버튼) | `apple-first-login` 직후. 탈퇴 코드도 `ok:<개발용 ID>`라 bootTestRun이 204를 준다. 아래 SQL로 `APPLE` 행이 사라졌는지 확인한다 |
 | `expenses/validation.yaml` | 빈 금액·101자 메모는 저장 비활성 | 홈 |
 | `expenses/paging.yaml` | 25건 통계 화면 무한 스크롤 | 새 개발용 ID, 아래 "이번 달 지출 25건 넣기" |
 | `expenses/list-server-unavailable.yaml` | 백엔드가 꺼지면 월별 통계에서 오류와 다시 시도 | 홈이 열린 상태, 백엔드 중지 |
 | `expenses/request-timeout.yaml` | 서버가 응답 없이 멈추면 10초 뒤 연결 오류, 지출 저장은 "저장됐는지 확인하지 못했어요. 다시 저장해도 한 번만 기록돼요." | `first-login` 직후 홈이 열린 상태, 아래 "서버 응답 멈추기" |
 | `expenses/expense-retry-once.yaml` | 시간 초과 뒤 서버를 재개하고 같은 입력으로 다시 저장해도 월별 통계에 4,321원 1건 | `request-timeout` 직후(등록 화면 유지), 서버 재개 |
 
-통계 화면에는 카테고리 목표 카드가 있어 "전체 내역"·카테고리 비율·"지출 기록하기"가 첫 화면 아래로 밀릴 수 있다. 시나리오는 "총 지출"로 화면 준비를 기다리고 `scrollUntilVisible`로 아래 요소를 찾는다. 키패드가 오르내리는 동안에는 `waitForAnimationToEnd`가 끝나도 "저장" 버튼이 아직 움직이고 있어, 옛 좌표를 눌러 키패드를 치는 일이 있다. 그래서 키보드가 올라온 화면의 "저장"은 `subflows/tap-save.yaml`(1.5초 기다린 뒤 누름)로 누른다. `stats/*` 준비의 "지난달 지출 넣기"는 docker가 응답하지 않으면 `first-login`으로 펫·예산을 정한 뒤 `POST /expenses`(지난달 날짜, 7,000원, `OTHER`, 메모 `old`)로 넣어도 된다. 토큰은 bootTestRun에서 `POST /auth/login/kakao`에 `{"credential":"ok:<개발용 ID>"}`를 보내 받는다(이 호출로 앱의 로그인은 풀리므로 넣은 뒤 앱이 로그인 화면이면 다시 로그인한다). 펫·예산을 정하기 전에는 `409 PET_REQUIRED`라 넣을 수 없고, 토큰은 출력하거나 저장하지 않는다. 새 Metro를 처음 띄운 뒤 첫 `first-login`은 번들 빌드 때문에 시간 초과로 실패할 수 있으니 한 번 더 실행한다.
+통계 화면에는 카테고리 목표 카드가 있어 "전체 내역"·카테고리 비율·"지출 기록하기"가 첫 화면 아래로 밀릴 수 있다. 시나리오는 "총 지출"로 화면 준비를 기다리고 `scrollUntilVisible`로 아래 요소를 찾는다. 키패드가 오르내리는 동안에는 `waitForAnimationToEnd`가 끝나도 "저장" 버튼이 아직 움직이고 있어, 옛 좌표를 눌러 키패드를 치는 일이 있다. 그래서 키보드가 올라온 화면의 "저장"은 `subflows/tap-save.yaml`(1.5초 기다린 뒤 누름)로 누른다. `stats/*` 준비의 "지난달 지출 넣기"는 docker가 응답하지 않으면 `first-login`으로 펫·예산을 정한 뒤 `POST /expenses`(지난달 날짜, 7,000원, `OTHER`, 메모 `old`)로 넣어도 된다. 토큰은 bootTestRun에서 `POST /auth/login/kakao`에 `{"credential":"ok:<개발용 ID>"}`를 보내 받는다(이 호출로 앱의 로그인은 풀리므로 넣은 뒤 앱이 로그인 화면이면 다시 로그인한다). 펫·예산을 정하기 전에는 `409 PET_REQUIRED`라 넣을 수 없고, 토큰은 출력하거나 저장하지 않는다. 새 Metro를 처음 띄운 뒤 첫 `first-login`은 번들 빌드 때문에 시간 초과로 실패할 수 있으니 한 번 더 실행한다. 한국 시간 자정을 넘겨 달이 바뀌면, 지난달에 예산을 정한 계정은 예산 화면부터 보인다. 그래서 "사용률.*"을 기다리는 흐름(`settings/*`, `apple-delete-account` 등)이 실패한다. 자정 뒤에는 새 개발용 ID로 `first-login`(또는 `apple-first-login`)부터 다시 돌린다.
+
+Apple 흐름 두 개는 개발 경로만 확인한다. 서명된 빌드에서 실제 Apple 시트·탈퇴 재인증·Apple 토큰 철회는 아직 확인하지 않았다(Apple Developer Program 승인 대기). 다음 출시 PR 전에 반드시 확인한다. 이때 탈퇴 확인 알림을 누른 직후 Apple 재인증 시트가 정상으로 뜨는지도 서명된 빌드에서 확인한다. Android에는 Apple 버튼이 없다.
 
 `stats/move-month.yaml`은 날짜 선택기의 접근성 이름(`Previous Month`, `15`)으로 지난달 15일을 고르고, 선택기를 닫을 때만 헤더 좌표(50%,10%)를 누른다. 접근성 이름은 시뮬레이터 언어가 영어일 때 기준이다. 흐름을 같은 계정에서 이어 돌린다고 가정하지 않는다. `monthly-stats`는 이번 달 지출 326,000원으로 예산을 넘긴 상태로 끝나므로, 그 뒤에 돌린 `move-month`·`edit-and-delete`·`settings/change-pet-and-budget`은 첫 단계의 "고양이, 안정"에서 실패한다. 이 흐름들과 `expenses/expense-retry-once`(절대값 4,321원 1건을 검증)는 각각 새 `first-login` 계정에서 돌린다. `settings/change-pet-and-budget`은 펫과 예산을 강아지·450,000원으로 바꾸고, `settings/delete-account`는 계정을 삭제하므로 그 계정에서는 맨 마지막에 돌린다. `move-month`는 `mv`(3,000원)·`mv2`(1,000원)를 지난달로 옮기므로, 다시 돌리기 전에는 아래 SQL로 지난달의 `mv`·`mv2`를 지우고 이번 달 지출을 앱에서 지우거나 `edit-deleted`의 DELETE(계정의 지출 전부 삭제)로 정리한다. 전부 지우면 `old`는 "지난달 지출 넣기"로 다시 넣는다.
 
@@ -133,6 +148,10 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 # 앱 세션 끊기: 같은 계정으로 다른 곳에서 로그인하면 이전 로그인이 무효가 된다(bootTestRun 전용 가짜 로그인)
 curl -X POST http://localhost:8080/api/v1/auth/login/kakao \
   -H 'Content-Type: application/json' -d '{"credential":"ok:<현재 개발용 ID>"}'
+
+# Apple 계정 탈퇴 확인(apple-delete-account.yaml 뒤): 0이면 삭제됨
+docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \
+  "SELECT count(*) FROM users WHERE provider = 'APPLE' AND provider_user_id = '<개발용 ID>';"
 
 # 직전 달 예산 넣기: 로컬 개발 DB에만 실행
 docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \

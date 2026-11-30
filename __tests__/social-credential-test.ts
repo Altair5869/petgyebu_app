@@ -1,11 +1,19 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { isAvailableAsync, signInAsync } from 'expo-apple-authentication';
 import {
   login as kakaoLogin,
   logout as kakaoLogout,
   unlink as kakaoUnlink,
 } from '@react-native-seoul/kakao-login';
 
-import { getSocialCredential, hasGoogleClientIds, signOutSocial, unlinkSocial } from '@/session/social-credential';
+import {
+  getAppleReauthCode,
+  getSocialCredential,
+  hasGoogleClientIds,
+  isAppleSignInSupported,
+  signOutSocial,
+  unlinkSocial,
+} from '@/session/social-credential';
 import { SocialLoginCancelledError, SocialLoginUnavailableError } from '@/session/social-login-errors';
 
 jest.mock('@react-native-seoul/kakao-login', () => ({ login: jest.fn(), logout: jest.fn(), unlink: jest.fn() }));
@@ -19,6 +27,7 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
     signInSilently: jest.fn(),
   },
 }));
+jest.mock('expo-apple-authentication', () => ({ signInAsync: jest.fn(), isAvailableAsync: jest.fn() }));
 jest.mock('@/config', () => ({
   devLoginId: null,
   kakaoNativeAppKey: 'kakao-key',
@@ -33,6 +42,12 @@ const googleSignIn = jest.mocked(GoogleSignin.signIn);
 // every iOS failure rejects with code "RNKakaoLogins"; a cancel is only visible in the message.
 const kakaoCancel = Object.assign(new Error('ClientFailed(Cancelled): user cancelled'), {
   code: 'RNKakaoLogins',
+});
+
+const appleSignIn = jest.mocked(signInAsync);
+const appleAvailable = jest.mocked(isAvailableAsync);
+const appleCancel = Object.assign(new Error('The user canceled the authorization attempt'), {
+  code: 'ERR_REQUEST_CANCELED',
 });
 
 beforeEach(() => jest.clearAllMocks());
@@ -214,5 +229,75 @@ describe.each([
     await fn(provider, true, 'u1');
     expect(kakaoSdk).not.toHaveBeenCalled();
     expect(googleSdk).not.toHaveBeenCalled();
+  });
+});
+
+describe('Apple', () => {
+  test('appleCredentialIsIdentityTokenWithNoScopes', async () => {
+    appleSignIn.mockResolvedValue({ identityToken: 'apple-id-token', authorizationCode: 'code' } as never);
+    await expect(getSocialCredential('apple', false, null)).resolves.toBe('apple-id-token');
+    expect(appleSignIn).toHaveBeenCalledWith({ requestedScopes: [] });
+  });
+
+  test('uses the fake credential in development when a dev id is set', async () => {
+    await expect(getSocialCredential('apple', true, 'u1')).resolves.toBe('ok:u1');
+    expect(appleSignIn).not.toHaveBeenCalled();
+  });
+
+  test('appleCancelIsSilent', async () => {
+    appleSignIn.mockRejectedValue(appleCancel);
+    await expect(getSocialCredential('apple', false, null)).rejects.toBeInstanceOf(SocialLoginCancelledError);
+  });
+
+  test('maps other Apple native errors to unavailable', async () => {
+    const failed = Object.assign(new Error('failed'), { code: 'ERR_REQUEST_FAILED' });
+    appleSignIn.mockRejectedValue(failed);
+    await expect(getSocialCredential('apple', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+    await expect(getAppleReauthCode(false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+  });
+
+  test('appleWithoutIdentityTokenIsUnavailable', async () => {
+    appleSignIn.mockResolvedValue({ identityToken: null, authorizationCode: 'code' } as never);
+    await expect(getSocialCredential('apple', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+  });
+
+  test('appleReauthReturnsAuthorizationCode', async () => {
+    appleSignIn.mockResolvedValue({ identityToken: 'jwt', authorizationCode: 'auth-code' } as never);
+    await expect(getAppleReauthCode(false, null)).resolves.toBe('auth-code');
+    expect(appleSignIn).toHaveBeenCalledWith({ requestedScopes: [] });
+  });
+
+  test('appleReauthDevPathSkipsSheet', async () => {
+    await expect(getAppleReauthCode(true, 'dev-1')).resolves.toBe('ok:dev-1');
+    expect(appleSignIn).not.toHaveBeenCalled();
+  });
+
+  test('appleReauthCancelIsCancelledError', async () => {
+    appleSignIn.mockRejectedValue(appleCancel);
+    await expect(getAppleReauthCode(false, null)).rejects.toBeInstanceOf(SocialLoginCancelledError);
+  });
+
+  test('appleReauthWithoutCodeIsUnavailable', async () => {
+    appleSignIn.mockResolvedValue({ identityToken: 'jwt', authorizationCode: null } as never);
+    await expect(getAppleReauthCode(false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+  });
+
+  test('appleNotSupportedOnAndroid', async () => {
+    await expect(isAppleSignInSupported('android')).resolves.toBe(false);
+    expect(appleAvailable).not.toHaveBeenCalled();
+  });
+
+  test.each([true, false])('on iOS follows isAvailableAsync (%p)', async (available) => {
+    appleAvailable.mockResolvedValue(available);
+    await expect(isAppleSignInSupported('ios')).resolves.toBe(available);
+  });
+
+  test('appleSignOutAndUnlinkAreNoOps', async () => {
+    await signOutSocial('apple', false, null);
+    await unlinkSocial('apple', false, null);
+    expect(kakaoLogout).not.toHaveBeenCalled();
+    expect(kakaoUnlink).not.toHaveBeenCalled();
+    expect(GoogleSignin.signOut).not.toHaveBeenCalled();
+    expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
   });
 });

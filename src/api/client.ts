@@ -198,8 +198,9 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
         // Nothing more can be done; the in-memory session is already gone.
       }
     },
-    async deleteMe() {
-      await request<void>('DELETE', '/users/me');
+    // An Apple account sends a fresh authorization code so the server can revoke the Apple grant.
+    async deleteMe(appleAuthorizationCode?: string) {
+      await request<void>('DELETE', '/users/me', appleAuthorizationCode ? { appleAuthorizationCode } : undefined);
       // The account is gone on the server: end the local session even if the clear fails.
       generation += 1;
       accessToken = null;

@@ -1,0 +1,22 @@
+# Apple 계정 회원 탈퇴: 취소하면 그대로, 탈퇴하면 로그인 화면(Apple 버튼).
+# 준비: apple-first-login 직후(홈이 보이는 Apple 계정). 개발 빌드는 Apple 재인증 시트 없이 ok:<개발용 ID>를
+# appleAuthorizationCode로 보내고 bootTestRun이 204를 준다. 삭제 여부는 README의 SQL로 확인한다.
+appId: com.altair.petgyebu
+env:
+  APP_URL: ${APP_URL || 'http://127.0.0.1:8081'}
+---
+- runFlow: ../subflows/open-app.yaml
+- extendedWaitUntil: { visible: "사용률.*", timeout: 120000 }
+- tapOn: "설정"
+- extendedWaitUntil: { visible: "회원 탈퇴", timeout: 20000 }
+- assertVisible: "Apple로 로그인됨"
+- tapOn: "회원 탈퇴"
+- extendedWaitUntil: { visible: "회원 탈퇴할까요?", timeout: 10000 }
+- tapOn: "취소"
+- assertNotVisible: "회원 탈퇴할까요?"
+- assertVisible: "Apple로 로그인됨"
+- tapOn: "회원 탈퇴"
+- extendedWaitUntil: { visible: "회원 탈퇴할까요?", timeout: 10000 }
+- tapOn: "탈퇴"
+- extendedWaitUntil: { visible: "Apple로 로그인|Sign in with Apple", timeout: 20000 }
+- assertVisible: "카카오 로그인"

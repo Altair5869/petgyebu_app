@@ -4,7 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import type { Provider } from '@/api/types';
 
 type SocialLoginButtonProps = {
-  provider: Provider;
+  // Apple uses the system button, not this branded one.
+  provider: Exclude<Provider, 'apple'>;
   onPress: () => void;
   loading: boolean;
   disabled: boolean;

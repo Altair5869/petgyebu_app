@@ -4,6 +4,8 @@ import { Pressable, Text } from 'react-native';
 
 import { REQUEST_TIMEOUT_MS, type TokenStore } from '@/api/client';
 import { SessionProvider, useSession } from '@/session/session-provider';
+import { getAppleReauthCode } from '@/session/social-credential';
+import { SocialLoginCancelledError } from '@/session/social-login-errors';
 
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('@react-native-seoul/kakao-login', () => ({ login: jest.fn(), logout: jest.fn(), unlink: jest.fn() }));
@@ -17,6 +19,10 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
     signInSilently: jest.fn(),
   },
 }));
+jest.mock('@/session/social-credential', () => {
+  const actual = jest.requireActual('@/session/social-credential');
+  return { ...actual, getAppleReauthCode: jest.fn(actual.getAppleReauthCode) };
+});
 jest.mock('@/config', () => ({
   devLoginId: 'test-user',
   kakaoNativeAppKey: null,
@@ -67,8 +73,17 @@ function Probe() {
       <Pressable onPress={() => signOut('KAKAO')}>
         <Text>signOut</Text>
       </Pressable>
+      <Pressable onPress={() => signOut('APPLE')}>
+        <Text>signOutApple</Text>
+      </Pressable>
       <Pressable onPress={() => deleteAccount('GOOGLE').catch(() => setDeleteError('delete failed'))}>
         <Text>delete</Text>
+      </Pressable>
+      <Pressable onPress={() => deleteAccount('APPLE').catch((e) => setDeleteError(`apple delete failed:${e?.code ?? e?.name}`))}>
+        <Text>deleteApple</Text>
+      </Pressable>
+      <Pressable onPress={() => deleteAccount('KAKAO').catch(() => setDeleteError('delete failed'))}>
+        <Text>deleteKakao</Text>
       </Pressable>
       <Text>{deleteError}</Text>
     </>
@@ -311,6 +326,58 @@ describe('leaving the session', () => {
     expect(store.clear).toHaveBeenCalled();
   });
 
+  test('appleDeleteSendsReauthCode', async () => {
+    const store = await signedIn();
+    handler = () => jsonResponse(204);
+
+    await fireEvent.press(screen.getByText('deleteApple'));
+
+    await screen.findByText('signedOut');
+    expect(JSON.parse(bodies['http://api.test/api/v1/users/me'] as string)).toEqual({
+      appleAuthorizationCode: 'ok:test-user',
+    });
+    expect(store.clear).toHaveBeenCalled();
+  });
+
+  test('appleDeleteCancelDoesNotCallApi', async () => {
+    await signedIn();
+    jest.mocked(getAppleReauthCode).mockRejectedValueOnce(new SocialLoginCancelledError());
+    const urls: string[] = [];
+    handler = (url) => {
+      urls.push(url);
+      return jsonResponse(204);
+    };
+
+    await fireEvent.press(screen.getByText('deleteApple'));
+
+    await screen.findByText('apple delete failed:SocialLoginCancelledError');
+    expect(urls).toEqual([]);
+    expect(screen.getByText('signedIn:pet')).toBeTruthy();
+  });
+
+  test('kakaoDeleteDoesNotReauth', async () => {
+    await signedIn();
+    jest.mocked(getAppleReauthCode).mockClear();
+    handler = () => jsonResponse(204);
+
+    await fireEvent.press(screen.getByText('deleteKakao'));
+
+    await screen.findByText('signedOut');
+    expect(getAppleReauthCode).not.toHaveBeenCalled();
+    expect(bodies['http://api.test/api/v1/users/me']).toBeUndefined();
+  });
+
+  test('appleReauthFailedKeepsSession', async () => {
+    const store = await signedIn();
+    handler = () => jsonResponse(400, { code: 'APPLE_REAUTH_FAILED' });
+
+    await fireEvent.press(screen.getByText('deleteApple'));
+
+    await screen.findByText('apple delete failed:APPLE_REAUTH_FAILED');
+    expect(screen.getByText('signedIn:pet')).toBeTruthy();
+    expect(store.clear).not.toHaveBeenCalled();
+  });
+
   test('signOut reaches signedOut when the logout request fails and the store cannot clear', async () => {
     const store = await signedIn();
     store.clear.mockRejectedValueOnce(new Error('keychain failed'));
@@ -321,6 +388,26 @@ describe('leaving the session', () => {
     await fireEvent.press(screen.getByText('signOut'));
 
     await screen.findByText('signedOut');
+  });
+
+  test('signing out an Apple account leaves the Kakao and Google SDKs alone', async () => {
+    await signedIn();
+    handler = () => jsonResponse(204);
+    const g = globalThis as { __DEV__?: boolean };
+    const dev = g.__DEV__;
+    g.__DEV__ = false;
+    try {
+      await fireEvent.press(screen.getByText('signOutApple'));
+      await screen.findByText('signedOut');
+      const kakao = require('@react-native-seoul/kakao-login') as Record<string, jest.Mock>;
+      const { GoogleSignin } = require('@react-native-google-signin/google-signin') as {
+        GoogleSignin: Record<string, jest.Mock>;
+      };
+      expect(kakao.logout).not.toHaveBeenCalled();
+      expect(GoogleSignin.signOut).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = dev;
+    }
   });
 
   describe.each([

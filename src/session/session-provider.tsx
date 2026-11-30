@@ -4,7 +4,7 @@ import { ApiError, createApiClient, type ApiClient, type TokenStore } from '@/ap
 import type { Home, Me, Provider } from '@/api/types';
 import type { Stage } from '@/lib/onboarding-stage';
 
-import { getSocialCredential, signOutSocial, unlinkSocial } from './social-credential';
+import { getAppleReauthCode, getSocialCredential, signOutSocial, unlinkSocial } from './social-credential';
 import { secureTokenStore } from './token-store';
 
 export type SessionState =
@@ -48,7 +48,9 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 function toProvider(provider: Me['provider']): Provider {
-  return provider === 'KAKAO' ? 'kakao' : 'google';
+  if (provider === 'KAKAO') return 'kakao';
+  if (provider === 'APPLE') return 'apple';
+  return 'google';
 }
 
 type SessionProviderProps = PropsWithChildren<{ baseUrl: string; tokenStore?: TokenStore }>;
@@ -104,8 +106,10 @@ export function SessionProvider({ baseUrl, tokenStore = secureTokenStore, childr
 
   const deleteAccount = useCallback(
     async (provider: Me['provider']) => {
+      // A cancelled reauthorization throws before any request, so nothing is deleted.
+      const appleCode = provider === 'APPLE' ? await getAppleReauthCode() : undefined;
       try {
-        await api.deleteMe();
+        await api.deleteMe(appleCode);
       } catch (error) {
         if (!isUnauthorized(error)) throw error;
         // The session is gone and cannot be refreshed; end it locally instead of failing silently.

@@ -1,0 +1,22 @@
+# 새 계정 Apple 첫 로그인 → 고양이 → 예산 300,000원 → 홈 → 설정에 "Apple로 로그인됨".
+# 준비: .env.local의 EXPO_PUBLIC_DEV_LOGIN_ID를 처음 쓰는 값으로 바꾸고 Metro 재시작, 앱은 로그인 화면 상태.
+# 개발 빌드는 Apple 시트를 열지 않고 ok:<개발용 ID>를 보낸다. 버튼 이름은 시뮬레이터 언어(한국어·영어)를 따른다.
+appId: com.altair.petgyebu
+env:
+  APP_URL: ${APP_URL || 'http://127.0.0.1:8081'}
+---
+- runFlow: ../subflows/open-app.yaml
+- extendedWaitUntil: { visible: "Apple로 로그인|Sign in with Apple", timeout: 120000 }
+- tapOn: "Apple로 로그인|Sign in with Apple"
+- extendedWaitUntil: { visible: "함께할 펫을 골라 주세요", timeout: 20000 }
+- tapOn: "고양이"
+- tapOn: "다음"
+- extendedWaitUntil: { visible: ".*월 예산", timeout: 20000 }
+- tapOn: "예산 금액"
+- inputText: "300000"
+- assertVisible: "300,000"
+- runFlow: ../subflows/tap-save.yaml
+- extendedWaitUntil: { visible: "고양이, 안정", timeout: 20000 }
+- assertVisible: "300,000원 남았어요"
+- tapOn: "설정"
+- extendedWaitUntil: { visible: "Apple로 로그인됨", timeout: 20000 }

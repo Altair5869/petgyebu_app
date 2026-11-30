@@ -38,3 +38,7 @@ test('maps a reused idempotency key to the conflict copy', () => {
     '이미 저장된 기록과 내용이 달라요. 월별 통계에서 확인해 주세요.',
   );
 });
+
+test('appleReauthFailedMessage', () => {
+  expect(errorMessage(new ApiError(400, 'APPLE_REAUTH_FAILED'))).toBe('Apple 확인이 끝나지 않았어요. 다시 시도해 주세요.');
+});

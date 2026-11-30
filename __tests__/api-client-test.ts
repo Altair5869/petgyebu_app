@@ -585,6 +585,43 @@ describe('deleteMe', () => {
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
+  test('deleteMeSendsAppleCodeInBody', async () => {
+    handler = () => jsonResponse(204);
+    const { api } = setup('r1');
+
+    await api.deleteMe('apple-code');
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body as string)).toEqual({ appleAuthorizationCode: 'apple-code' });
+  });
+
+  test('deleteMeWithoutCodeSendsNoBody', async () => {
+    handler = () => jsonResponse(204);
+    const { api } = setup('r1');
+
+    await api.deleteMe();
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.body).toBeUndefined();
+  });
+
+  test('deleteMeRetriesWithSameBodyAfterRefresh', async () => {
+    let deletes = 0;
+    handler = (url, init) => {
+      if (url === `${BASE}/auth/refresh`) {
+        return jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2', accessExpiresInSeconds: 900 });
+      }
+      deletes += 1;
+      return deletes === 1 ? jsonResponse(401, { code: 'UNAUTHORIZED' }) : jsonResponse(204);
+    };
+    const { api } = setup('r1');
+
+    await api.deleteMe('apple-code');
+
+    const sent = fetchMock.mock.calls.filter(([url]) => url === `${BASE}/users/me`).map(([, init]) => init.body);
+    expect(sent).toEqual([JSON.stringify({ appleAuthorizationCode: 'apple-code' }), JSON.stringify({ appleAuthorizationCode: 'apple-code' })]);
+  });
+
   test('throws ApiError and keeps the token on a server error', async () => {
     handler = () => jsonResponse(500, { code: 'INTERNAL' });
     const { api, store } = setup('r1');

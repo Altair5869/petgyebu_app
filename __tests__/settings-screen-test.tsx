@@ -3,9 +3,10 @@ import { router } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { Alert } from 'react-native';
 
-import { RequestTimeoutError } from '@/api/client';
+import { ApiError, RequestTimeoutError } from '@/api/client';
 import SettingsScreen from '@/app/settings/index';
 import { CONNECTION_ERROR } from '@/lib/error-message';
+import { SocialLoginCancelledError } from '@/session/social-login-errors';
 
 const mockApi = { getMe: jest.fn(), putPet: jest.fn(), getBudget: jest.fn() };
 const mockSignOut = jest.fn();
@@ -59,6 +60,13 @@ test('shows the Google provider', async () => {
   await render(<SettingsScreen />);
 
   await screen.findByText('Google로 로그인됨');
+});
+
+test('showsAppleProviderLabel', async () => {
+  mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
+  await render(<SettingsScreen />);
+
+  await screen.findByText('Apple로 로그인됨');
 });
 
 test('changes the pet optimistically and locks both choices while saving', async () => {
@@ -165,6 +173,34 @@ describe('account deletion', () => {
     await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
 
     expect(mockDeleteAccount).toHaveBeenCalledWith('KAKAO');
+  });
+
+  test('appleReauthCancelShowsNoErrorAndReenablesDelete', async () => {
+    const alert = pressedAlertButtons();
+    mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
+    mockDeleteAccount.mockRejectedValue(new SocialLoginCancelledError());
+    await render(<SettingsScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
+
+    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+
+    expect(mockDeleteAccount).toHaveBeenCalledWith('APPLE');
+    expect(screen.queryByText(CONNECTION_ERROR)).toBeNull();
+    expect(screen.queryByText('탈퇴됐는지 확인하지 못했어요. 다시 시도해 주세요.')).toBeNull();
+    expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeEnabled();
+  });
+
+  test('appleUnavailableShowsLoginUnavailableMessage', async () => {
+    const alert = pressedAlertButtons();
+    mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
+    mockDeleteAccount.mockRejectedValue(new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE'));
+    await render(<SettingsScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
+
+    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+
+    await screen.findByText('지금은 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeEnabled();
   });
 
   test('disables the back button and swipe while deleting and restores them afterwards', async () => {

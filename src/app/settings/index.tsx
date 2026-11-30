@@ -13,6 +13,7 @@ import { formatWon } from '@/lib/money';
 import { currentMonth, monthTitle } from '@/lib/month';
 import { PET_LABELS } from '@/lib/pet';
 import { useSession } from '@/session/session-provider';
+import { SocialLoginCancelledError } from '@/session/social-login-errors';
 import { colors, contentWidth, fonts } from '@/theme';
 
 const PET_TYPES: PetType[] = ['CAT', 'DOG'];
@@ -110,7 +111,8 @@ export default function SettingsScreen() {
     try {
       await deleteAccount(provider);
     } catch (e) {
-      if (mounted.current) {
+      // Cancelling the Apple sheet is the user's choice, not a failure.
+      if (mounted.current && !(e instanceof SocialLoginCancelledError)) {
         setError(e instanceof RequestTimeoutError ? DELETE_TIMEOUT : errorMessage(e));
       }
     }

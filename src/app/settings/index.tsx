@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { RequestTimeoutError } from '@/api/client';
+import { ApiError, RequestTimeoutError } from '@/api/client';
 import type { Me, PetType } from '@/api/types';
 import { Button } from '@/components/button';
 import { LoadingView, MessageView } from '@/components/message-view';
@@ -13,7 +13,7 @@ import { formatWon } from '@/lib/money';
 import { currentMonth, monthTitle } from '@/lib/month';
 import { PET_LABELS } from '@/lib/pet';
 import { useSession } from '@/session/session-provider';
-import { SocialLoginCancelledError } from '@/session/social-login-errors';
+import { SocialLoginCancelledError, SocialLoginUnavailableError } from '@/session/social-login-errors';
 import { colors, contentWidth, fonts } from '@/theme';
 
 const PET_TYPES: PetType[] = ['CAT', 'DOG'];
@@ -22,6 +22,7 @@ const PROVIDER_LABELS: Record<Me['provider'], string> = {
   GOOGLE: 'Google로 로그인됨',
   APPLE: 'Apple로 로그인됨',
 };
+const DELETE_UNAVAILABLE = '지금은 탈퇴할 수 없어요. 잠시 후 다시 시도해 주세요.';
 const DELETE_TIMEOUT = '탈퇴됐는지 확인하지 못했어요. 다시 시도해 주세요.';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; budgetAmount: number | null };
@@ -113,7 +114,13 @@ export default function SettingsScreen() {
     } catch (e) {
       // Cancelling the Apple sheet is the user's choice, not a failure.
       if (mounted.current && !(e instanceof SocialLoginCancelledError)) {
-        setError(e instanceof RequestTimeoutError ? DELETE_TIMEOUT : errorMessage(e));
+        setError(
+          e instanceof RequestTimeoutError
+            ? DELETE_TIMEOUT
+            : e instanceof SocialLoginUnavailableError || (e instanceof ApiError && e.code === 'SOCIAL_LOGIN_UNAVAILABLE')
+              ? DELETE_UNAVAILABLE
+              : errorMessage(e),
+        );
       }
     }
     if (mounted.current) setBusy(null);

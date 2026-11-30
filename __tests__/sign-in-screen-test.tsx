@@ -146,5 +146,6 @@ describe('Sign in with Apple', () => {
 
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apple로 로그인' })).toBeDisabled();
   });
 });

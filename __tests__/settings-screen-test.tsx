@@ -6,7 +6,7 @@ import { Alert } from 'react-native';
 import { ApiError, RequestTimeoutError } from '@/api/client';
 import SettingsScreen from '@/app/settings/index';
 import { CONNECTION_ERROR } from '@/lib/error-message';
-import { SocialLoginCancelledError } from '@/session/social-login-errors';
+import { SocialLoginCancelledError, SocialLoginUnavailableError } from '@/session/social-login-errors';
 
 const mockApi = { getMe: jest.fn(), putPet: jest.fn(), getBudget: jest.fn() };
 const mockSignOut = jest.fn();
@@ -190,16 +190,19 @@ describe('account deletion', () => {
     expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeEnabled();
   });
 
-  test('appleUnavailableShowsLoginUnavailableMessage', async () => {
+  test.each([
+    ['appleServerUnavailableShowsDeletionUnavailableMessage', new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE')],
+    ['appleNoReauthCodeShowsDeletionUnavailableMessage', new SocialLoginUnavailableError('apple')],
+  ])('%s', async (_name, failure) => {
     const alert = pressedAlertButtons();
     mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
-    mockDeleteAccount.mockRejectedValue(new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE'));
+    mockDeleteAccount.mockRejectedValue(failure);
     await render(<SettingsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
 
     await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
 
-    await screen.findByText('지금은 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    await screen.findByText('지금은 탈퇴할 수 없어요. 잠시 후 다시 시도해 주세요.');
     expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeEnabled();
   });
 

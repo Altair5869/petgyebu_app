@@ -59,7 +59,7 @@ async function appleSignIn(): Promise<AppleAuthentication.AppleAuthenticationCre
     return await AppleAuthentication.signInAsync({ requestedScopes: [] });
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code === 'ERR_REQUEST_CANCELED') throw new SocialLoginCancelledError();
-    throw error;
+    throw new SocialLoginUnavailableError('apple');
   }
 }
 

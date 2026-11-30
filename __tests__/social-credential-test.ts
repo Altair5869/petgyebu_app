@@ -249,10 +249,11 @@ describe('Apple', () => {
     await expect(getSocialCredential('apple', false, null)).rejects.toBeInstanceOf(SocialLoginCancelledError);
   });
 
-  test('rethrows other Apple errors unchanged', async () => {
+  test('maps other Apple native errors to unavailable', async () => {
     const failed = Object.assign(new Error('failed'), { code: 'ERR_REQUEST_FAILED' });
     appleSignIn.mockRejectedValue(failed);
-    await expect(getSocialCredential('apple', false, null)).rejects.toBe(failed);
+    await expect(getSocialCredential('apple', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+    await expect(getAppleReauthCode(false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
   });
 
   test('appleWithoutIdentityTokenIsUnavailable', async () => {

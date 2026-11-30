@@ -17,7 +17,12 @@ export function AppleSignInButton({ onPress, loading, disabled }: AppleSignInBut
   return (
     <View style={inactive && styles.inactive} pointerEvents={inactive ? 'none' : 'auto'}>
       {loading ? (
-        <View style={[styles.button, styles.loading]}>
+        <View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel="Apple로 로그인"
+          accessibilityState={{ disabled: true, busy: true }}
+          style={[styles.button, styles.loading]}>
           <ActivityIndicator color="#FFFFFF" />
         </View>
       ) : (

@@ -3,6 +3,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 
 import { ApiError } from '@/api/client';
 import SignInScreen from '@/app/sign-in';
+import { isAppleSignInSupported } from '@/session/social-credential';
 import { SocialLoginCancelledError } from '@/session/social-login-errors';
 
 const mockSignIn = jest.fn();
@@ -11,10 +12,24 @@ jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ signIn: mockSignIn }),
 }));
 
+jest.mock('@/session/social-credential', () => ({ isAppleSignInSupported: jest.fn() }));
+
+jest.mock('expo-apple-authentication', () => {
+  const { Pressable } = jest.requireActual('react-native');
+  const { createElement } = jest.requireActual('react');
+  return {
+    AppleAuthenticationButtonType: { SIGN_IN: 0 },
+    AppleAuthenticationButtonStyle: { BLACK: 2 },
+    AppleAuthenticationButton: ({ onPress }: { onPress: () => void }) =>
+      createElement(Pressable, { accessibilityRole: 'button', accessibilityLabel: 'Apple로 로그인', onPress }),
+  };
+});
+
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (isAppleSignInSupported as jest.Mock).mockResolvedValue(false);
 });
 
 test('ignores a second press while sign-in is pending', async () => {
@@ -80,4 +95,56 @@ test('tells users under 14 that they cannot sign up and opens the privacy policy
   await fireEvent.press(screen.getByRole('link', { name: '개인정보처리방침' }));
 
   expect(openBrowserAsync).toHaveBeenCalledWith('https://altair5869.github.io/petgyebu-policy/privacy');
+});
+
+describe('Sign in with Apple', () => {
+  beforeEach(() => {
+    (isAppleSignInSupported as jest.Mock).mockResolvedValue(true);
+  });
+
+  test('showsAppleButtonFirstWhenSupported', async () => {
+    await render(<SignInScreen />);
+
+    await screen.findByRole('button', { name: 'Apple로 로그인' });
+    const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
+    expect(names).toEqual(['Apple로 로그인', '카카오 로그인', 'Google로 로그인']);
+  });
+
+  test('hidesAppleButtonWhenUnsupported', async () => {
+    (isAppleSignInSupported as jest.Mock).mockResolvedValue(false);
+    await render(<SignInScreen />);
+
+    await waitFor(() => expect(isAppleSignInSupported).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Apple로 로그인' })).toBeNull();
+  });
+
+  test('appleButtonSignsInWithApple', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await render(<SignInScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Apple로 로그인' }));
+
+    expect(mockSignIn).toHaveBeenCalledWith('apple');
+  });
+
+  test('appleCancelShowsNoError', async () => {
+    mockSignIn.mockRejectedValue(new SocialLoginCancelledError());
+    await render(<SignInScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Apple로 로그인' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeEnabled());
+    expect(screen.queryByText('로그인에 실패했어요. 다시 시도해 주세요.')).toBeNull();
+    screen.getByRole('button', { name: 'Apple로 로그인' });
+  });
+
+  test('otherButtonsDisabledWhileApplePending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await render(<SignInScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Apple로 로그인' }));
+
+    expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
+  });
 });

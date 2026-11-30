@@ -48,7 +48,9 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 function toProvider(provider: Me['provider']): Provider {
-  return provider === 'KAKAO' ? 'kakao' : 'google';
+  if (provider === 'KAKAO') return 'kakao';
+  if (provider === 'APPLE') return 'apple';
+  return 'google';
 }
 
 type SessionProviderProps = PropsWithChildren<{ baseUrl: string; tokenStore?: TokenStore }>;

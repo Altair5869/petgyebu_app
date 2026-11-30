@@ -67,6 +67,9 @@ function Probe() {
       <Pressable onPress={() => signOut('KAKAO')}>
         <Text>signOut</Text>
       </Pressable>
+      <Pressable onPress={() => signOut('APPLE')}>
+        <Text>signOutApple</Text>
+      </Pressable>
       <Pressable onPress={() => deleteAccount('GOOGLE').catch(() => setDeleteError('delete failed'))}>
         <Text>delete</Text>
       </Pressable>
@@ -321,6 +324,26 @@ describe('leaving the session', () => {
     await fireEvent.press(screen.getByText('signOut'));
 
     await screen.findByText('signedOut');
+  });
+
+  test('signing out an Apple account leaves the Kakao and Google SDKs alone', async () => {
+    await signedIn();
+    handler = () => jsonResponse(204);
+    const g = globalThis as { __DEV__?: boolean };
+    const dev = g.__DEV__;
+    g.__DEV__ = false;
+    try {
+      await fireEvent.press(screen.getByText('signOutApple'));
+      await screen.findByText('signedOut');
+      const kakao = require('@react-native-seoul/kakao-login') as Record<string, jest.Mock>;
+      const { GoogleSignin } = require('@react-native-google-signin/google-signin') as {
+        GoogleSignin: Record<string, jest.Mock>;
+      };
+      expect(kakao.logout).not.toHaveBeenCalled();
+      expect(GoogleSignin.signOut).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = dev;
+    }
   });
 
   describe.each([

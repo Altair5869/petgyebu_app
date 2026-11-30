@@ -16,7 +16,11 @@ import { useSession } from '@/session/session-provider';
 import { colors, contentWidth, fonts } from '@/theme';
 
 const PET_TYPES: PetType[] = ['CAT', 'DOG'];
-const PROVIDER_LABELS: Record<Me['provider'], string> = { KAKAO: '카카오로 로그인됨', GOOGLE: 'Google로 로그인됨' };
+const PROVIDER_LABELS: Record<Me['provider'], string> = {
+  KAKAO: '카카오로 로그인됨',
+  GOOGLE: 'Google로 로그인됨',
+  APPLE: 'Apple로 로그인됨',
+};
 const DELETE_TIMEOUT = '탈퇴됐는지 확인하지 못했어요. 다시 시도해 주세요.';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; budgetAmount: number | null };

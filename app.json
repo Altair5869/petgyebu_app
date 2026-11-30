@@ -15,7 +15,8 @@
       },
       "infoPlist": {
         "CFBundleDisplayName": "펫계부"
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.altair.petgyebu",
@@ -34,6 +35,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-apple-authentication",
       [
         "expo-splash-screen",
         {

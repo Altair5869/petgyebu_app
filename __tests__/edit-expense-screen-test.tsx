@@ -20,9 +20,9 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: '7', from: mockFrom }),
 }));
 
-// The native stack header sits above the screen; its height offsets the keyboard avoidance.
 jest.mock('@/lib/confirm', () => ({ confirm: jest.fn() }));
 
+// The native stack header sits above the screen; its height offsets the keyboard avoidance.
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 116 }));
 // Render the avoider as a plain view that keeps its props, so tests can read the offset.
 jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () => {
@@ -292,13 +292,22 @@ test('a load timeout shows the connection error with retry', async () => {
   screen.getByRole('button', { name: '다시 시도' });
 });
 
-test('confirming delete twice sends one request', async () => {
+// Holds each confirm open so a test can answer them later, like a user who taps again before answering.
+function holdConfirms() {
+  const answers: ((value: boolean) => void)[] = [];
+  mockConfirm.mockImplementation(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+  return answers;
+}
+
+test('accepting two delete confirms that were open together sends one request', async () => {
+  const answers = holdConfirms();
   mockApi.deleteExpense.mockReturnValue(new Promise(() => {}));
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => {});
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => {});
+  expect(answers).toHaveLength(2);
+
+  await act(async () => answers.forEach((answer) => answer(true)));
 
   expect(mockApi.deleteExpense).toHaveBeenCalledTimes(1);
 });
@@ -315,16 +324,31 @@ test('after a successful save the buttons stay disabled and a second tap sends n
   expect(router.dismissTo).toHaveBeenCalledTimes(1);
 });
 
-test('after a successful delete the buttons stay disabled and a second confirm sends nothing', async () => {
+test('a delete confirm answered after a successful delete sends nothing more', async () => {
+  const answers = holdConfirms();
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => {});
-
-  expect(screen.getByRole('button', { name: '삭제' })).toBeDisabled();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => {});
+
+  await act(async () => answers[0](true));
+  expect(screen.getByRole('button', { name: '삭제' })).toBeDisabled();
+  await act(async () => answers[1](true));
+
   expect(mockApi.deleteExpense).toHaveBeenCalledTimes(1);
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('a delete confirm answered while a save is in flight sends no delete', async () => {
+  const answers = holdConfirms();
+  mockApi.updateExpense.mockReturnValue(new Promise(() => {}));
+  await renderReady();
+  await fireEvent.changeText(screen.getByLabelText('지출 금액'), '7000');
+  await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+
+  await act(async () => answers[0](true));
+
+  expect(mockApi.deleteExpense).not.toHaveBeenCalled();
 });
 
 test('while a save is in flight delete is disabled and opens no confirm', async () => {

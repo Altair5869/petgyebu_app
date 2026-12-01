@@ -186,6 +186,20 @@ describe('account deletion', () => {
     expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
+  test('two taps before the confirm is answered delete once', async () => {
+    const answers: ((value: boolean) => void)[] = [];
+    mockConfirm.mockImplementation(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    mockDeleteAccount.mockResolvedValue(undefined);
+    await render(<SettingsScreen />);
+    const withdraw = await screen.findByRole('button', { name: '회원 탈퇴' });
+
+    await fireEvent.press(withdraw);
+    await fireEvent.press(withdraw);
+    await act(async () => answers.forEach((answer) => answer(true)));
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+  });
+
   test('deletes with the provider after confirming', async () => {
     acceptConfirm();
     mockDeleteAccount.mockResolvedValue(undefined);

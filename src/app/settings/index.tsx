@@ -129,12 +129,18 @@ export default function SettingsScreen({ os = Platform.OS }: { os?: typeof Platf
     if (mounted.current) setBusy(null);
   }
 
+  // A second tap while a confirm is open (or a request is running) must not queue another one.
+  const confirming = useRef(false);
   async function confirmDelete(provider: Me['provider']) {
+    if (confirming.current || busy !== null) return;
+    confirming.current = true;
     const accepted = await confirm({
       title: '회원 탈퇴할까요?',
       message: '지출과 예산 기록이 모두 삭제되고 되돌릴 수 없어요.',
       confirmLabel: '탈퇴',
       destructive: true,
+    }).finally(() => {
+      confirming.current = false;
     });
     if (accepted && mounted.current) await handleDelete(provider);
   }

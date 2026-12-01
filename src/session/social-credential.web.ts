@@ -22,6 +22,14 @@ export async function getSocialCredential(
 }
 
 // There is no Apple login on the web build.
+export async function isAppleSignInSupported(_os?: string): Promise<boolean> {
+  return false;
+}
+
+export function hasGoogleClientIds(_os?: string): boolean {
+  return false;
+}
+
 export async function getAppleReauthCode(): Promise<string> {
   throw new SocialLoginUnavailableError('apple');
 }

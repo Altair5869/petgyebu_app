@@ -42,8 +42,9 @@ test('signOutUnlinkAndAppleReauthAreInert', async () => {
 });
 
 test('exportsTheSameNamesAsNative', () => {
-  for (const name of ['getSocialCredential', 'getAppleReauthCode', 'signOutSocial', 'unlinkSocial']) {
-    expect(Object.keys(native)).toContain(name);
-    expect(Object.keys(web)).toContain(name);
-  }
+  expect(Object.keys(web)).toEqual(expect.arrayContaining(Object.keys(native)));
+});
+
+test('appleSignInIsNeverSupported', async () => {
+  await expect(web.isAppleSignInSupported()).resolves.toBe(false);
 });

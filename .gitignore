@@ -47,3 +47,4 @@ example
 
 # Local design previews, simulator logs and screenshots
 /output/
+*.ait

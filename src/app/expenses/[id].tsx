@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
@@ -16,6 +16,7 @@ import {
 } from '@/components/expense-form';
 import { LoadingView, MessageView } from '@/components/message-view';
 import { useLastFieldScroll } from '@/hooks/use-last-field-scroll';
+import { confirm } from '@/lib/confirm';
 import { CONNECTION_ERROR, DELETE_UNCONFIRMED, UPDATE_UNCONFIRMED, errorMessage } from '@/lib/error-message';
 import { expenseChanges, parseMemo } from '@/lib/expense';
 import { formatAmountInput, parseAmountInput } from '@/lib/money';
@@ -139,11 +140,8 @@ export default function EditExpenseScreen() {
     }
   }
 
-  function confirmDelete() {
-    Alert.alert('이 지출을 삭제할까요?', undefined, [
-      { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => void remove() },
-    ]);
+  async function confirmDelete() {
+    if (await confirm({ title: '이 지출을 삭제할까요?', confirmLabel: '삭제', destructive: true })) void remove();
   }
 
   return (
@@ -179,7 +177,7 @@ export default function EditExpenseScreen() {
             accessibilityRole="button"
             accessibilityLabel="삭제"
             disabled={busy !== null}
-            onPress={confirmDelete}
+            onPress={() => void confirmDelete()}
             style={({ pressed }) => [styles.delete, busy !== null && styles.inactive, pressed && styles.pressed]}>
             <Text style={styles.deleteLabel}>삭제</Text>
           </Pressable>

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
 
 import { ApiError, RequestTimeoutError } from '@/api/client';
 import EditExpenseScreen from '@/app/expenses/[id]';
+import { confirm } from '@/lib/confirm';
 import { currentMonth, seoulDayToDate, todayInSeoul } from '@/lib/month';
 
 const mockApi = { getExpense: jest.fn(), updateExpense: jest.fn(), deleteExpense: jest.fn() };
@@ -21,6 +21,8 @@ jest.mock('expo-router', () => ({
 }));
 
 // The native stack header sits above the screen; its height offsets the keyboard avoidance.
+jest.mock('@/lib/confirm', () => ({ confirm: jest.fn() }));
+
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 116 }));
 // Render the avoider as a plain view that keeps its props, so tests can read the offset.
 jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () => {
@@ -63,11 +65,12 @@ jest.mock('@expo/ui/community/datetime-picker', () => {
 const day17 = `${currentMonth()}-17`;
 const thisMonthDay = day17 < todayInSeoul() ? day17 : todayInSeoul();
 const loaded = { id: 7, amount: 12000, expenseDate: thisMonthDay, category: 'CAFE', memo: '라떼' };
-const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+const mockConfirm = confirm as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockPickedDay = null;
+  mockConfirm.mockResolvedValue(true);
   mockFrom = undefined;
   mockApi.getExpense.mockResolvedValue(loaded);
   mockApi.updateExpense.mockResolvedValue(loaded);
@@ -79,10 +82,6 @@ async function renderReady() {
   await screen.findByLabelText('지출 금액');
 }
 
-function confirmDelete() {
-  const buttons = alertSpy.mock.calls[0][2]!;
-  return buttons.find((b) => b.style === 'destructive')!;
-}
 
 test('fills the loaded values and disables save until something changes', async () => {
   await renderReady();
@@ -224,19 +223,19 @@ test('saving within the same past month keeps that month', async () => {
 });
 
 test('cancel in the delete confirm sends nothing', async () => {
+  mockConfirm.mockResolvedValue(false);
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  await act(async () => {});
 
-  expect(alertSpy).toHaveBeenCalledWith('이 지출을 삭제할까요?', undefined, expect.any(Array));
-  const cancel = alertSpy.mock.calls[0][2]!.find((b) => b.style === 'cancel')!;
-  expect(cancel.onPress).toBeUndefined();
+  expect(mockConfirm).toHaveBeenCalledWith({ title: '이 지출을 삭제할까요?', confirmLabel: '삭제', destructive: true });
   expect(mockApi.deleteExpense).not.toHaveBeenCalled();
 });
 
 test('confirm delete calls DELETE and goes back', async () => {
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => confirmDelete().onPress!());
+  await act(async () => {});
 
   expect(mockApi.deleteExpense).toHaveBeenCalledWith(7);
   expect(router.back).toHaveBeenCalledTimes(1);
@@ -246,7 +245,7 @@ test('delete not found still goes back', async () => {
   mockApi.deleteExpense.mockRejectedValue(new ApiError(404, 'EXPENSE_NOT_FOUND', []));
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => confirmDelete().onPress!());
+  await act(async () => {});
 
   expect(router.back).toHaveBeenCalledTimes(1);
 });
@@ -255,7 +254,7 @@ test('delete failure shows the connection error and stays', async () => {
   mockApi.deleteExpense.mockRejectedValue(new TypeError('Network request failed'));
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => confirmDelete().onPress!());
+  await act(async () => {});
 
   await screen.findByText('서버에 연결할 수 없어요. 다시 시도해 주세요.');
   expect(router.back).not.toHaveBeenCalled();
@@ -278,7 +277,7 @@ test('a delete timeout says the delete could not be confirmed and stays', async 
   mockApi.deleteExpense.mockRejectedValue(new RequestTimeoutError());
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => confirmDelete().onPress!());
+  await act(async () => {});
 
   await screen.findByText('삭제됐는지 확인하지 못했어요. 월별 통계에서 확인해 주세요.');
   expect(router.back).not.toHaveBeenCalled();
@@ -297,9 +296,9 @@ test('confirming delete twice sends one request', async () => {
   mockApi.deleteExpense.mockReturnValue(new Promise(() => {}));
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  const { onPress } = confirmDelete();
-  await act(async () => onPress!());
-  await act(async () => onPress!());
+  await act(async () => {});
+  await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  await act(async () => {});
 
   expect(mockApi.deleteExpense).toHaveBeenCalledTimes(1);
 });
@@ -319,11 +318,11 @@ test('after a successful save the buttons stay disabled and a second tap sends n
 test('after a successful delete the buttons stay disabled and a second confirm sends nothing', async () => {
   await renderReady();
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  const { onPress } = confirmDelete();
-  await act(async () => onPress!());
+  await act(async () => {});
 
   expect(screen.getByRole('button', { name: '삭제' })).toBeDisabled();
-  await act(async () => onPress!());
+  await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
+  await act(async () => {});
   expect(mockApi.deleteExpense).toHaveBeenCalledTimes(1);
   expect(router.back).toHaveBeenCalledTimes(1);
 });
@@ -337,7 +336,7 @@ test('while a save is in flight delete is disabled and opens no confirm', async 
   const del = screen.getByRole('button', { name: '삭제' });
   expect(del).toBeDisabled();
   await fireEvent.press(del);
-  expect(alertSpy).not.toHaveBeenCalled();
+  expect(mockConfirm).not.toHaveBeenCalled();
   expect(mockApi.deleteExpense).not.toHaveBeenCalled();
 });
 
@@ -346,7 +345,7 @@ test('while a delete is in flight save is disabled', async () => {
   await renderReady();
   await fireEvent.changeText(screen.getByLabelText('지출 금액'), '7000');
   await fireEvent.press(screen.getByRole('button', { name: '삭제' }));
-  await act(async () => confirmDelete().onPress!());
+  await act(async () => {});
 
   const save = screen.getByRole('button', { name: '저장' });
   expect(save).toBeDisabled();

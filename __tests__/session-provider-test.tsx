@@ -374,6 +374,22 @@ describe('leaving the session', () => {
     expect(store.clear).toHaveBeenCalled();
   });
 
+  test('deleteAccount does not sign in again by itself', async () => {
+    await signedIn();
+    handler = () => jsonResponse(204);
+    (getSocialCredential as jest.Mock).mockClear();
+    const requestsBefore = (globalThis.fetch as jest.Mock).mock.calls.length;
+
+    await fireEvent.press(screen.getByText('delete'));
+    await screen.findByText('signedOut');
+    await act(async () => {});
+
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(getSocialCredential).not.toHaveBeenCalled();
+    const urls = (globalThis.fetch as jest.Mock).mock.calls.slice(requestsBefore).map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes('/auth/') && !url.includes('/logout'))).toEqual([]);
+  });
+
   test('deleteAccount ends the session without throwing when the delete and the refresh both answer 401', async () => {
     const store = await signedIn();
     handler = () => jsonResponse(401, { code: 'UNAUTHORIZED' });

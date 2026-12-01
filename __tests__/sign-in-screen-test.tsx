@@ -201,14 +201,45 @@ describe('reviewer login', () => {
   });
 
   test('otherButtonsDisabledWhileDemoPending', async () => {
+    (isAppleSignInSupported as jest.Mock).mockResolvedValue(true);
     mockSignIn.mockReturnValue(new Promise(() => {}));
     await openForm();
+    const apple = await screen.findByRole('button', { name: 'Apple로 로그인' });
 
     await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
     await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
 
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
+    // Apple's system button has no disabled prop; the wrapper blocks touches instead, so check the effect.
+    await fireEvent.press(apple);
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(mockSignIn).toHaveBeenCalledWith('demo', 'pw');
+  });
+
+  test('reviewLinkLockedWhileDemoPending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    const link = screen.getByRole('button', { name: '심사용 로그인' });
+    expect(link).toBeDisabled();
+    await fireEvent.press(link);
+    screen.getByLabelText('심사용 비밀번호');
+  });
+
+  test('demoRejectedShowsFailureAndKeepsForm', async () => {
+    mockSignIn.mockRejectedValue(new ApiError(401, 'SOCIAL_LOGIN_FAILED'));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'wrong');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    await screen.findByText('로그인에 실패했어요. 다시 시도해 주세요.');
+    screen.getByLabelText('심사용 비밀번호');
+    await waitFor(() => expect(screen.getByRole('button', { name: '로그인' })).toBeEnabled());
   });
 
   test('demoButtonDisabledWhileSocialPending', async () => {

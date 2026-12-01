@@ -96,6 +96,9 @@ function Probe() {
       <Pressable onPress={() => deleteAccount('KAKAO').catch(() => setDeleteError('delete failed'))}>
         <Text>deleteKakao</Text>
       </Pressable>
+      <Pressable onPress={() => deleteAccount('DEMO').catch(() => setDeleteError('delete failed'))}>
+        <Text>deleteDemo</Text>
+      </Pressable>
       <Text>{deleteError}</Text>
     </>
   );
@@ -406,6 +409,35 @@ describe('leaving the session', () => {
     await screen.findByText('signedOut');
     expect(getAppleReauthCode).not.toHaveBeenCalled();
     expect(bodies['http://api.test/api/v1/users/me']).toBeUndefined();
+  });
+
+  test('demoDeleteSkipsReauthAndSdks', async () => {
+    const store = await signedIn();
+    jest.mocked(getAppleReauthCode).mockClear();
+    const urls: string[] = [];
+    handler = (url) => {
+      urls.push(url);
+      return jsonResponse(204);
+    };
+    const g = globalThis as { __DEV__?: boolean };
+    const dev = g.__DEV__;
+    g.__DEV__ = false;
+    try {
+      await fireEvent.press(screen.getByText('deleteDemo'));
+      await screen.findByText('signedOut');
+      expect(getAppleReauthCode).not.toHaveBeenCalled();
+      expect(urls).toEqual(['http://api.test/api/v1/users/me']);
+      expect(bodies['http://api.test/api/v1/users/me']).toBeUndefined();
+      expect(store.clear).toHaveBeenCalled();
+      const kakao = require('@react-native-seoul/kakao-login') as Record<string, jest.Mock>;
+      const { GoogleSignin } = require('@react-native-google-signin/google-signin') as {
+        GoogleSignin: Record<string, jest.Mock>;
+      };
+      expect(kakao.unlink).not.toHaveBeenCalled();
+      expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = dev;
+    }
   });
 
   test('appleReauthFailedKeepsSession', async () => {

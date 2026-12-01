@@ -110,7 +110,7 @@ export default function SignInScreen() {
             />
           )}
           <View style={styles.links}>
-            <ReviewLoginLink expanded={reviewOpen} onPress={toggleReview} />
+            <ReviewLoginLink expanded={reviewOpen} disabled={pending !== null} onPress={toggleReview} />
             <PrivacyPolicyLink />
           </View>
         </View>

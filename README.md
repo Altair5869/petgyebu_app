@@ -132,6 +132,7 @@ maestro test -e APP_URL=http://127.0.0.1:8081 .maestro/onboarding/relaunch-home.
 | `settings/delete-account.yaml` | 탈퇴 취소, 탈퇴 → 로그인 화면 → 같은 ID로 새 계정(펫 선택부터) | 홈이 보이는 계정 |
 | `onboarding/apple-first-login.yaml` | Apple 버튼으로 로그인 → 고양이 → 예산 300,000원 → 홈 → 설정에 "Apple로 로그인됨" | 새 개발용 ID, 로그인 화면. 개발 빌드는 Apple 시트 없이 `ok:<개발용 ID>`를 보낸다 |
 | `settings/apple-delete-account.yaml` | Apple 계정 탈퇴 취소, 탈퇴 → 로그인 화면(Apple 버튼) | `apple-first-login` 직후. 탈퇴 코드도 `ok:<개발용 ID>`라 bootTestRun이 204를 준다. 아래 SQL로 `APPLE` 행이 사라졌는지 확인한다 |
+| `onboarding/review-demo-login.yaml` | "심사용 로그인" 링크 → 비밀번호 칸에 입력 → "로그인"(키보드가 올라온 채로) → 고양이 → 예산 300,000원 → 홈 → 설정에 "심사용 계정으로 로그인됨" → 회원 탈퇴 → 로그인 화면 | 로그인 화면. `.env.local`은 바꾸지 않아도 된다(데모 로그인은 개발 빌드에서도 입력값을 그대로 보낸다). `-e REVIEW_PASSWORD=ok:review-<처음 쓰는 값>`을 주면 그 ID로 `(DEMO, review-…)` 계정이 생기고 탈퇴로 지워진다(생략하면 시각으로 만든다). 아래 SQL로 행 생성·삭제를 확인한다 |
 | `expenses/validation.yaml` | 빈 금액·101자 메모는 저장 비활성 | 홈 |
 | `expenses/paging.yaml` | 25건 통계 화면 무한 스크롤 | 새 개발용 ID, 아래 "이번 달 지출 25건 넣기" |
 | `expenses/list-server-unavailable.yaml` | 백엔드가 꺼지면 월별 통계에서 오류와 다시 시도 | 홈이 열린 상태, 백엔드 중지 |
@@ -152,6 +153,10 @@ curl -X POST http://localhost:8080/api/v1/auth/login/kakao \
 # Apple 계정 탈퇴 확인(apple-delete-account.yaml 뒤): 0이면 삭제됨
 docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \
   "SELECT count(*) FROM users WHERE provider = 'APPLE' AND provider_user_id = '<개발용 ID>';"
+
+# 심사용 로그인 계정 확인(review-demo-login.yaml 중·뒤): 로그인 뒤 1, 탈퇴 뒤 0
+docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \
+  "SELECT count(*) FROM users WHERE provider = 'DEMO' AND provider_user_id = 'review-<값>';"
 
 # 직전 달 예산 넣기: 로컬 개발 DB에만 실행
 docker exec petgyebu_backend_renewal-postgres-1 psql -U petgyebu -d petgyebu -c \

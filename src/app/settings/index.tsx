@@ -21,6 +21,7 @@ const PROVIDER_LABELS: Record<Me['provider'], string> = {
   KAKAO: '카카오로 로그인됨',
   GOOGLE: 'Google로 로그인됨',
   APPLE: 'Apple로 로그인됨',
+  TOSS: '토스로 시작함',
   DEMO: '심사용 계정으로 로그인됨',
 };
 const DELETE_UNAVAILABLE = '지금은 탈퇴할 수 없어요. 잠시 후 다시 시도해 주세요.';

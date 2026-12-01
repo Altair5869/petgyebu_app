@@ -90,6 +90,7 @@ export async function getSocialCredential(
   devId: string | null = devLoginId,
 ): Promise<string> {
   if (isDev && devId) return `ok:${devId}`;
+  if (provider === 'toss') throw new SocialLoginUnavailableError('toss');
   if (provider === 'apple') return appleCredential();
   return provider === 'kakao' ? kakaoCredential() : googleCredential();
 }
@@ -112,7 +113,7 @@ async function runSdk(
 ): Promise<void> {
   // Apple has no SDK session to end (its grant is revoked by the server on withdrawal), and the demo
   // account never used an SDK.
-  if (provider === 'apple' || provider === 'demo' || (isDev && devId)) return;
+  if (provider === 'apple' || provider === 'toss' || provider === 'demo' || (isDev && devId)) return;
   try {
     await (provider === 'kakao' ? kakao() : google());
   } catch {

@@ -1,5 +1,5 @@
 // Response shapes from docs/api-spec.md.
-export type Provider = 'kakao' | 'google' | 'apple' | 'demo';
+export type Provider = 'kakao' | 'google' | 'apple' | 'toss' | 'demo';
 export type PetType = 'CAT' | 'DOG';
 export type PetState = 'STABLE' | 'CAUTION' | 'WARNING' | 'BUDGET_REACHED';
 
@@ -9,7 +9,7 @@ export type TokenResponse = {
   accessExpiresInSeconds: number;
 };
 
-export type Me = { id: number; provider: 'KAKAO' | 'GOOGLE' | 'APPLE' | 'DEMO'; petType: PetType | null };
+export type Me = { id: number; provider: 'KAKAO' | 'GOOGLE' | 'APPLE' | 'TOSS' | 'DEMO'; petType: PetType | null };
 
 export type Budget = { month: string; amount: number | null };
 

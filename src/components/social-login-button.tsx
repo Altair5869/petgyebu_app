@@ -5,7 +5,7 @@ import type { Provider } from '@/api/types';
 
 type SocialLoginButtonProps = {
   // Apple uses the system button, not this branded one.
-  provider: Exclude<Provider, 'apple' | 'demo'>;
+  provider: Exclude<Provider, 'apple' | 'toss' | 'demo'>;
   onPress: () => void;
   loading: boolean;
   disabled: boolean;

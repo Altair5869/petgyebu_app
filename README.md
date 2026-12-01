@@ -13,6 +13,22 @@ GitHub Actions(`.github/workflows/ci.yml`)가 모든 push·PR에서 lint, typech
 
 `expo-env.d.ts`는 git에 올리지 않는 자동 생성 파일이다. 새로 clone했다면 `npx expo start`를 한 번 실행한 뒤 타입 검사를 한다.
 
+## 앱인토스 미니앱 (웹 빌드, F-M01)
+
+같은 코드베이스에서 앱인토스 미니앱용 웹 번들을 만든다. 로그인은 토스 인가 코드(`POST /auth/login/toss`)뿐이고, 웹 전용 구현은 `.web.ts(x)` 파일에 있다(`social-credential`, `token-store`, `sign-in`, `confirm`, `expense-date-field`). 네이티브 번들에는 `@apps-in-toss/web-framework`가 들어가지 않아야 한다.
+
+```bash
+npm run build:web   # expo export --platform web → dist/
+npm run build:ait   # build:web 후 ait build → .ait 파일 (콘솔 업로드용)
+```
+
+- `apps-in-toss.config.ts`의 `appName`은 지금 `petgyebu` 자리표시자다. 콘솔에 앱을 등록한 뒤 실제 appName으로 바꾼다.
+- `@apps-in-toss/web-framework` 3.12.0의 `ait-format` 의존성은 Node 24 이상을 요구한다. 로컬과 CI는 Node 22이며 빌드는 경고만 내고 동작했다. 경고가 오류가 되면 Node 24로 올린다.
+- 확대 방지 viewport는 `public/index.html`(Expo 기본 템플릿 복사본)에서 설정한다. `web.output`이 `single`이라 `+html.tsx`는 쓰지 않는다.
+- 브라우저 로컬 확인: 백엔드를 `PETGYEBU_CORS_ALLOWED_ORIGINS=http://localhost:8081 ./gradlew bootTestRun`으로 띄우고, `EXPO_PUBLIC_API_BASE_URL`이 `http://localhost:8080/api/v1`인 상태에서 `EXPO_PUBLIC_DEV_LOGIN_ID=web-<새 ID> npx expo start --web --port 8081`을 실행한다. 프록시 없이 브라우저가 백엔드를 직접 호출한다(CORS).
+- 주의: 앱인토스 `Storage`와 `User`는 토스 WebView 밖(일반 브라우저)에서는 오류를 던진다(`window.ReactNativeWebView`가 없음). 그래서 일반 브라우저에서는 `src/session/token-store.web.ts`가 동작하지 않아 "서버에 연결할 수 없어요"가 나온다. 로컬 브라우저 확인은 이 파일을 임시로 `localStorage`로 바꿔 진행했고 커밋하지 않았다. 실제 `Storage` 확인은 토스 앱(QR)에서만 가능하다.
+- 아직 확인하지 않은 것: 토스 앱 QR 실행, 토스 내비게이션 바와 스택 헤더의 뒤로가기 중복·첫 화면 뒤로가기 종료, 실제 mTLS 토큰 교환.
+
 ## 홈 펫 상호작용
 
 - 홈의 고양이와 강아지에 적용한다. 기존 155×120 크기·위치와 나머지 화면 디자인은 유지한다.

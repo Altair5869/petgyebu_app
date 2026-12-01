@@ -22,6 +22,7 @@ export default function SignInScreen() {
   const [appleSupported, setAppleSupported] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -42,6 +43,8 @@ export default function SignInScreen() {
     return () => sub.remove();
   }, [reviewOpen]);
 
+  useEffect(() => () => clearTimeout(openTimer.current), []);
+
   async function handlePress(provider: Provider, credential?: string) {
     if (pending) return;
     setPending(provider);
@@ -58,8 +61,9 @@ export default function SignInScreen() {
   function toggleReview() {
     const next = !reviewOpen;
     setReviewOpen(next);
+    clearTimeout(openTimer.current);
     // Keep the password field above the keyboard once the form appears.
-    if (next) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    if (next) openTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   }
 
   return (

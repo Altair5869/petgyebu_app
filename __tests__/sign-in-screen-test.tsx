@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 import { Keyboard, ScrollView } from 'react-native';
 
@@ -254,28 +254,73 @@ describe('reviewer login', () => {
   });
 
   describe('keeping the form above the keyboard', () => {
-    async function showKeyboard(open: boolean) {
-      const listeners: (() => void)[] = [];
+    const removeListener = jest.fn();
+    const listeners: (() => void)[] = [];
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      removeListener.mockClear();
+      listeners.length = 0;
       jest.spyOn(Keyboard, 'addListener').mockImplementation((event, listener) => {
-        if (event === 'keyboardDidShow') listeners.push(listener as () => void);
-        return { remove: jest.fn() } as never;
+        if (event !== 'keyboardDidShow') return { remove: jest.fn() } as never;
+        listeners.push(listener as () => void);
+        return { remove: removeListener } as never;
       });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    async function renderScreen(open: boolean) {
       const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
       await render(<SignInScreen />);
-      if (open) await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      if (open) {
+        await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+        // Flush the 100ms open-time scroll so only the keyboard listener can scroll afterwards.
+        await act(async () => {
+          jest.advanceTimersByTime(100);
+        });
+      }
       scrollToEnd.mockClear();
-      listeners.forEach((listener) => listener());
       return scrollToEnd;
     }
 
-    afterEach(() => jest.restoreAllMocks());
-
     test('scrollsToFormWhenKeyboardShows', async () => {
-      expect(await showKeyboard(true)).toHaveBeenCalled();
+      const scrollToEnd = await renderScreen(true);
+      expect(listeners).toHaveLength(1);
+      listeners.forEach((listener) => listener());
+      expect(scrollToEnd).toHaveBeenCalledTimes(1);
     });
 
     test('leavesScrollAloneWhenFormClosed', async () => {
-      expect(await showKeyboard(false)).not.toHaveBeenCalled();
+      const scrollToEnd = await renderScreen(false);
+      expect(listeners).toHaveLength(0);
+      expect(scrollToEnd).not.toHaveBeenCalled();
+    });
+
+    test('removesListenerWhenFormCloses', async () => {
+      await renderScreen(true);
+      expect(removeListener).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      expect(removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    test('removesListenerOnUnmount', async () => {
+      await renderScreen(true);
+      await screen.unmount();
+      expect(removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    test('cancelsOpenScrollTimerOnUnmount', async () => {
+      const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await render(<SignInScreen />);
+      await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      scrollToEnd.mockClear();
+      await screen.unmount();
+      jest.advanceTimersByTime(200);
+      expect(scrollToEnd).not.toHaveBeenCalled();
     });
   });
 

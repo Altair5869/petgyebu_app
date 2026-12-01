@@ -85,7 +85,7 @@ export async function getAppleReauthCode(isDev: boolean = __DEV__, devId: string
 // Development builds with EXPO_PUBLIC_DEV_LOGIN_ID use the backend bootTestRun fake verifier
 // (`ok:<id>`); everything else opens the real Kakao/Google SDK.
 export async function getSocialCredential(
-  provider: Provider,
+  provider: Exclude<Provider, 'demo'>,
   isDev: boolean = __DEV__,
   devId: string | null = devLoginId,
 ): Promise<string> {
@@ -110,8 +110,9 @@ async function runSdk(
   kakao: () => Promise<unknown>,
   google: () => Promise<unknown>,
 ): Promise<void> {
-  // Apple has no SDK session to end; its grant is revoked by the server on withdrawal.
-  if (provider === 'apple' || (isDev && devId)) return;
+  // Apple has no SDK session to end (its grant is revoked by the server on withdrawal), and the demo
+  // account never used an SDK.
+  if (provider === 'apple' || provider === 'demo' || (isDev && devId)) return;
   try {
     await (provider === 'kakao' ? kakao() : google());
   } catch {

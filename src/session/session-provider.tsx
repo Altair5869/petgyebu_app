@@ -17,7 +17,7 @@ export type SessionState =
 type SessionContextValue = {
   state: SessionState;
   api: ApiClient;
-  signIn: (provider: Provider) => Promise<void>;
+  signIn: (provider: Provider, credential?: string) => Promise<void>;
   refreshStage: () => Promise<void>;
   signOut: (provider: Me['provider']) => Promise<void>;
   deleteAccount: (provider: Me['provider']) => Promise<void>;
@@ -50,6 +50,7 @@ function isUnauthorized(error: unknown): boolean {
 function toProvider(provider: Me['provider']): Provider {
   if (provider === 'KAKAO') return 'kakao';
   if (provider === 'APPLE') return 'apple';
+  if (provider === 'DEMO') return 'demo';
   return 'google';
 }
 
@@ -79,8 +80,15 @@ export function SessionProvider({ baseUrl, tokenStore = secureTokenStore, childr
   }, [api, bootAttempt]);
 
   const signIn = useCallback(
-    async (provider: Provider) => {
-      const credential = await getSocialCredential(provider);
+    async (provider: Provider, typedCredential?: string) => {
+      let credential: string;
+      if (provider === 'demo') {
+        // The demo password is sent as typed, even in development builds (no `ok:` substitution).
+        if (!typedCredential) throw new Error('demo password required');
+        credential = typedCredential;
+      } else {
+        credential = await getSocialCredential(provider);
+      }
       await api.login(provider, credential);
       setState(await loadSignedIn(api));
     },

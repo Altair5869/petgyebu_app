@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
+import { Keyboard, ScrollView } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import SignInScreen from '@/app/sign-in';
@@ -107,7 +108,7 @@ describe('Sign in with Apple', () => {
 
     await screen.findByRole('button', { name: 'Apple로 로그인' });
     const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
-    expect(names).toEqual(['Apple로 로그인', '카카오 로그인', 'Google로 로그인']);
+    expect(names).toEqual(['Apple로 로그인', '카카오 로그인', 'Google로 로그인', '심사용 로그인']);
   });
 
   test('hidesAppleButtonWhenUnsupported', async () => {
@@ -147,5 +148,185 @@ describe('Sign in with Apple', () => {
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Apple로 로그인' })).toBeDisabled();
+  });
+});
+
+describe('reviewer login', () => {
+  const openForm = async () => {
+    await render(<SignInScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+  };
+
+  test('reviewLinkOpensAndClosesForm', async () => {
+    await render(<SignInScreen />);
+    expect(screen.queryByLabelText('심사용 비밀번호')).toBeNull();
+
+    const link = screen.getByRole('button', { name: '심사용 로그인' });
+    await fireEvent.press(link);
+    screen.getByLabelText('심사용 비밀번호');
+    screen.getByText('앱 심사용 계정이에요. 비밀번호가 있을 때만 쓸 수 있어요.');
+    expect(screen.getByRole('button', { name: '심사용 로그인' })).toBeExpanded();
+
+    await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+    expect(screen.queryByLabelText('심사용 비밀번호')).toBeNull();
+  });
+
+  test('submitDisabledForBlankPassword', async () => {
+    await openForm();
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), '   ');
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  test('demoLoginTrimsPassword', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), '  pw  ');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    expect(mockSignIn).toHaveBeenCalledWith('demo', 'pw');
+  });
+
+  test('demoUnavailableShowsMessage', async () => {
+    mockSignIn.mockRejectedValue(new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE'));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    await screen.findByText('지금은 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    screen.getByLabelText('심사용 비밀번호');
+  });
+
+  test('otherButtonsDisabledWhileDemoPending', async () => {
+    (isAppleSignInSupported as jest.Mock).mockResolvedValue(true);
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+    const apple = await screen.findByRole('button', { name: 'Apple로 로그인' });
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
+    // Apple's system button has no disabled prop; the wrapper blocks touches instead, so check the effect.
+    await fireEvent.press(apple);
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(mockSignIn).toHaveBeenCalledWith('demo', 'pw');
+  });
+
+  test('reviewLinkLockedWhileDemoPending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    const link = screen.getByRole('button', { name: '심사용 로그인' });
+    expect(link).toBeDisabled();
+    await fireEvent.press(link);
+    screen.getByLabelText('심사용 비밀번호');
+  });
+
+  test('demoRejectedShowsFailureAndKeepsForm', async () => {
+    mockSignIn.mockRejectedValue(new ApiError(401, 'SOCIAL_LOGIN_FAILED'));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'wrong');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    await screen.findByText('로그인에 실패했어요. 다시 시도해 주세요.');
+    screen.getByLabelText('심사용 비밀번호');
+    await waitFor(() => expect(screen.getByRole('button', { name: '로그인' })).toBeEnabled());
+  });
+
+  test('demoButtonDisabledWhileSocialPending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+
+    await fireEvent.press(screen.getByRole('button', { name: '카카오 로그인' }));
+
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+  });
+
+  describe('keeping the form above the keyboard', () => {
+    const removeListener = jest.fn();
+    const listeners: (() => void)[] = [];
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      removeListener.mockClear();
+      listeners.length = 0;
+      jest.spyOn(Keyboard, 'addListener').mockImplementation((event, listener) => {
+        if (event !== 'keyboardDidShow') return { remove: jest.fn() } as never;
+        listeners.push(listener as () => void);
+        return { remove: removeListener } as never;
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    async function renderScreen(open: boolean) {
+      const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await render(<SignInScreen />);
+      if (open) {
+        await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+        // Flush the 100ms open-time scroll so only the keyboard listener can scroll afterwards.
+        await act(async () => {
+          jest.advanceTimersByTime(100);
+        });
+      }
+      scrollToEnd.mockClear();
+      return scrollToEnd;
+    }
+
+    test('scrollsToFormWhenKeyboardShows', async () => {
+      const scrollToEnd = await renderScreen(true);
+      expect(listeners).toHaveLength(1);
+      listeners.forEach((listener) => listener());
+      expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    });
+
+    test('leavesScrollAloneWhenFormClosed', async () => {
+      const scrollToEnd = await renderScreen(false);
+      expect(listeners).toHaveLength(0);
+      expect(scrollToEnd).not.toHaveBeenCalled();
+    });
+
+    test('removesListenerWhenFormCloses', async () => {
+      await renderScreen(true);
+      expect(removeListener).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      expect(removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    test('removesListenerOnUnmount', async () => {
+      await renderScreen(true);
+      await screen.unmount();
+      expect(removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    test('cancelsOpenScrollTimerOnUnmount', async () => {
+      const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await render(<SignInScreen />);
+      await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      scrollToEnd.mockClear();
+      await screen.unmount();
+      jest.advanceTimersByTime(200);
+      expect(scrollToEnd).not.toHaveBeenCalled();
+    });
+  });
+
+  test('privacyLinkStillPresent', async () => {
+    await render(<SignInScreen />);
+    screen.getByRole('link', { name: '개인정보처리방침' });
+    screen.getByRole('button', { name: '심사용 로그인' });
   });
 });

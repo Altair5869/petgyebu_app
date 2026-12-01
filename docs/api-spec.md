@@ -1,6 +1,6 @@
 # Petgyebu API 명세 (앱 연동용)
 
-> 원본 계약은 백엔드 저장소 `docs/00-renewal-development-guide.md` §8이다. 이 파일은 2026-10-17에 내보낸 사본이고, insights 절은 2026-10-28에 백엔드 develop `52aa2b0`에서, 과거 월 예산·카테고리 목표 절은 2026-10-29에 백엔드 develop `76f6a4d`에서 추가했다. Apple 로그인·탈퇴는 2026-11-30에 백엔드 develop `bba4cd0`에서 반영했다. API가 바뀌면 백엔드 문서를 먼저 고치고 이 파일을 다시 내보낸다.
+> 원본 계약은 백엔드 저장소 `docs/00-renewal-development-guide.md` §8이다. 이 파일은 2026-10-17에 내보낸 사본이고, insights 절은 2026-10-28에 백엔드 develop `52aa2b0`에서, 과거 월 예산·카테고리 목표 절은 2026-10-29에 백엔드 develop `76f6a4d`에서 추가했다. Apple 로그인·탈퇴는 2026-11-30에 백엔드 develop `bba4cd0`에서, 심사용 `demo` 로그인은 2026-12-01에 백엔드 develop `3879a66`에서 반영했다. API가 바뀌면 백엔드 문서를 먼저 고치고 이 파일을 다시 내보낸다.
 
 ## 공통 규칙
 
@@ -53,9 +53,10 @@
 
 ### POST `/auth/login/{provider}`
 
-- `{provider}`: `kakao`, `google`, `apple`(대소문자 무관). Apple은 iOS 앱에서만 씁니다
+- `{provider}`: `kakao`, `google`, `apple`, `demo`(대소문자 무관). Apple은 iOS 앱에서만 씁니다
 - 요청: `{ "credential": "..." }`. 카카오는 SDK 액세스 토큰, 구글은 Google Sign-In ID 토큰, Apple은 Sign in with Apple의 identity token. 최대 4,096자
 - Apple은 서버가 Apple JWKS(`https://appleid.apple.com/auth/keys`, RS256, `iss`=`https://appleid.apple.com`, `aud`=번들 ID)로 확인하고 `sub`를 사용자 ID로 씁니다. 앱은 이름·이메일을 요청하지 않습니다
+- `demo`는 스토어 심사자 전용입니다. `credential`은 서버 설정(`PETGYEBU_DEMO_PASSWORD`)의 데모 비밀번호이고, 맞으면 고정 사용자 `(DEMO, reviewer)`로 로그인합니다. 틀리면 401 `SOCIAL_LOGIN_FAILED`, 서버에 비밀번호가 설정되지 않았으면 503 `SOCIAL_LOGIN_UNAVAILABLE`입니다. 앱은 로그인 화면의 "심사용 로그인" 칸에 입력한 값을 앞뒤 공백만 지우고 그대로 보냅니다(개발 빌드도 같음). 비밀번호는 앱 코드·번들·`EXPO_PUBLIC_*`에 넣지 않습니다. `bootTestRun`에서는 `ok:<아무 ID>`로 로그인합니다
 - 응답 200: 아래 토큰 응답
 - 오류: 400 `INVALID_REQUEST`(`provider`·`credential`), 401 `SOCIAL_LOGIN_FAILED`(토큰 검증 실패), 503 `SOCIAL_LOGIN_UNAVAILABLE`(공급자 장애·설정 누락)
 
@@ -83,7 +84,7 @@
 
 ### GET `/users/me`
 
-응답 200. `provider`는 `KAKAO | GOOGLE | APPLE`, `petType`은 `CAT | DOG`이며 선택 전에는 `null`입니다.
+응답 200. `provider`는 `KAKAO | GOOGLE | APPLE | DEMO`, `petType`은 `CAT | DOG`이며 선택 전에는 `null`입니다.
 
 ```json
 { "id": 1, "provider": "KAKAO", "petType": null }
@@ -100,7 +101,7 @@
 
 회원 탈퇴, 응답 204. 지출·예산·카테고리 목표·계정이 모두 삭제되고 남은 토큰은 이후 401을 받습니다.
 
-- 요청 본문(선택): `{ "appleAuthorizationCode": "..." }`. 카카오·구글 사용자는 본문 없이 보내고, 보내도 무시됩니다
+- 요청 본문(선택): `{ "appleAuthorizationCode": "..." }`. 카카오·구글·`DEMO` 사용자는 본문 없이 보내고, 보내도 무시됩니다
 - Apple 사용자는 탈퇴 직전 Apple로 다시 인증해 받은 `authorizationCode`를 넣어야 합니다. 서버가 코드를 Apple 토큰으로 교환해 같은 Apple 사용자인지 확인하고, Apple 토큰을 철회한 뒤 계정을 지웁니다
 - 오류(Apple 사용자): 400 `INVALID_REQUEST`(`appleAuthorizationCode` 없음·빈 값·4,096자 초과), 400 `APPLE_REAUTH_FAILED`(코드 만료·재사용, 다른 Apple 사용자), 503 `SOCIAL_LOGIN_UNAVAILABLE`(Apple 장애·서버 키 설정 누락). 어느 오류에서도 아무것도 지우지 않으므로 앱은 로그인 상태를 유지합니다
 - `bootTestRun`의 가짜 처리기는 코드 `ok:<로그인한 ID>`면 204, `unavailable`이면 503, 그 밖은 `APPLE_REAUTH_FAILED`입니다

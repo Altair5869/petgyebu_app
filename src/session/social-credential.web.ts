@@ -13,12 +13,15 @@ export async function getSocialCredential(
 ): Promise<string> {
   if (isDev && devId) return `ok:${devId}`;
   if (provider !== 'toss') throw new SocialLoginUnavailableError(provider);
+  let code: string | undefined;
   try {
     // Each code is single use and short lived, so a fresh one is requested on every attempt.
-    return (await User.createAnonymousKeyAuthCode()).code;
+    code = (await User.createAnonymousKeyAuthCode())?.code;
   } catch {
     throw new SocialLoginUnavailableError(provider);
   }
+  if (!code) throw new SocialLoginUnavailableError(provider);
+  return code;
 }
 
 // There is no Apple login on the web build.

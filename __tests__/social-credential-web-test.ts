@@ -31,6 +31,12 @@ test('sdkFailureIsUnavailable', async () => {
   await expect(web.getSocialCredential('toss', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
 });
 
+test.each([[''], [undefined]])('emptyCodeIsUnavailable(%p)', async (code) => {
+  createCode.mockResolvedValueOnce({ code, expiresIn: 300 } as never);
+  await expect(web.getSocialCredential('toss', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+  expect(createCode).toHaveBeenCalledTimes(1);
+});
+
 test('otherProvidersAreUnavailable', async () => {
   await expect(web.getSocialCredential('kakao', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
 });

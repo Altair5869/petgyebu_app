@@ -256,17 +256,26 @@ describe('reviewer login', () => {
   describe('keeping the form above the keyboard', () => {
     const removeListener = jest.fn();
     const listeners: (() => void)[] = [];
+    const hideListeners: (() => void)[] = [];
 
     beforeEach(() => {
       jest.useFakeTimers();
       removeListener.mockClear();
       listeners.length = 0;
+      hideListeners.length = 0;
       jest.spyOn(Keyboard, 'addListener').mockImplementation((event, listener) => {
+        if (event === 'keyboardDidHide') hideListeners.push(listener as () => void);
         if (event !== 'keyboardDidShow') return { remove: jest.fn() } as never;
         listeners.push(listener as () => void);
         return { remove: removeListener } as never;
       });
     });
+
+    async function layoutScrollView() {
+      await fireEvent(screen.getByTestId('sign-in-scroll'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 500 } },
+      });
+    }
 
     afterEach(() => {
       jest.useRealTimers();
@@ -292,6 +301,39 @@ describe('reviewer login', () => {
       expect(listeners).toHaveLength(1);
       listeners.forEach((listener) => listener());
       expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    });
+
+    // Android: keyboardDidShow fires before KeyboardAvoidingView shrinks the view.
+    test('scrollsAgainWhenViewShrinksWithKeyboardUp', async () => {
+      const scrollToEnd = await renderScreen(true);
+      listeners.forEach((listener) => listener());
+      scrollToEnd.mockClear();
+      await layoutScrollView();
+      expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    });
+
+    test('leavesScrollAloneOnLayoutWithoutKeyboard', async () => {
+      const scrollToEnd = await renderScreen(true);
+      await layoutScrollView();
+      expect(scrollToEnd).not.toHaveBeenCalled();
+    });
+
+    test('leavesScrollAloneOnLayoutAfterKeyboardHides', async () => {
+      const scrollToEnd = await renderScreen(true);
+      listeners.forEach((listener) => listener());
+      hideListeners.forEach((listener) => listener());
+      scrollToEnd.mockClear();
+      await layoutScrollView();
+      expect(scrollToEnd).not.toHaveBeenCalled();
+    });
+
+    test('leavesScrollAloneOnLayoutAfterFormCloses', async () => {
+      const scrollToEnd = await renderScreen(true);
+      listeners.forEach((listener) => listener());
+      await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      scrollToEnd.mockClear();
+      await layoutScrollView();
+      expect(scrollToEnd).not.toHaveBeenCalled();
     });
 
     test('leavesScrollAloneWhenFormClosed', async () => {

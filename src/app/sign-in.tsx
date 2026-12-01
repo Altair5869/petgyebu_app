@@ -23,6 +23,7 @@ export default function SignInScreen() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const keyboardUp = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -36,11 +37,22 @@ export default function SignInScreen() {
   }, []);
 
   // iOS only scrolls the focused password field into view, so the login button below it stays behind
-  // the keyboard. Once the keyboard is up (and the view has shrunk), show the whole form.
+  // the keyboard. Once the keyboard is up, show the whole form. On Android keyboardDidShow arrives
+  // before KeyboardAvoidingView shrinks the view, so scroll again when the view's layout changes.
   useEffect(() => {
     if (!reviewOpen) return;
-    const sub = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd({ animated: true }));
-    return () => sub.remove();
+    const show = Keyboard.addListener('keyboardDidShow', () => {
+      keyboardUp.current = true;
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardUp.current = false;
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      keyboardUp.current = false;
+    };
   }, [reviewOpen]);
 
   useEffect(() => () => clearTimeout(openTimer.current), []);
@@ -69,7 +81,12 @@ export default function SignInScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView behavior="padding" style={styles.container}>
-        <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <ScrollView
+          ref={scrollRef}
+          testID="sign-in-scroll"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
+          onLayout={() => keyboardUp.current && scrollRef.current?.scrollToEnd({ animated: true })}>
         <View style={styles.header}>
           <Text style={styles.title}>펫계부</Text>
           <View

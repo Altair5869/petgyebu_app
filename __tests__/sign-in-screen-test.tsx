@@ -107,7 +107,7 @@ describe('Sign in with Apple', () => {
 
     await screen.findByRole('button', { name: 'Apple로 로그인' });
     const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
-    expect(names).toEqual(['Apple로 로그인', '카카오 로그인', 'Google로 로그인']);
+    expect(names).toEqual(['Apple로 로그인', '카카오 로그인', 'Google로 로그인', '심사용 로그인']);
   });
 
   test('hidesAppleButtonWhenUnsupported', async () => {
@@ -147,5 +147,83 @@ describe('Sign in with Apple', () => {
     expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Apple로 로그인' })).toBeDisabled();
+  });
+});
+
+describe('reviewer login', () => {
+  const openForm = async () => {
+    await render(<SignInScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+  };
+
+  test('reviewLinkOpensAndClosesForm', async () => {
+    await render(<SignInScreen />);
+    expect(screen.queryByLabelText('심사용 비밀번호')).toBeNull();
+
+    const link = screen.getByRole('button', { name: '심사용 로그인' });
+    await fireEvent.press(link);
+    screen.getByLabelText('심사용 비밀번호');
+    screen.getByText('앱 심사용 계정이에요. 비밀번호가 있을 때만 쓸 수 있어요.');
+    expect(screen.getByRole('button', { name: '심사용 로그인' })).toBeExpanded();
+
+    await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+    expect(screen.queryByLabelText('심사용 비밀번호')).toBeNull();
+  });
+
+  test('submitDisabledForBlankPassword', async () => {
+    await openForm();
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), '   ');
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  test('demoLoginTrimsPassword', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), '  pw  ');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    expect(mockSignIn).toHaveBeenCalledWith('demo', 'pw');
+  });
+
+  test('demoUnavailableShowsMessage', async () => {
+    mockSignIn.mockRejectedValue(new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE'));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    await screen.findByText('지금은 로그인할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    screen.getByLabelText('심사용 비밀번호');
+  });
+
+  test('otherButtonsDisabledWhileDemoPending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+    await fireEvent.press(screen.getByRole('button', { name: '로그인' }));
+
+    expect(screen.getByRole('button', { name: '카카오 로그인' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Google로 로그인' })).toBeDisabled();
+  });
+
+  test('demoButtonDisabledWhileSocialPending', async () => {
+    mockSignIn.mockReturnValue(new Promise(() => {}));
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('심사용 비밀번호'), 'pw');
+
+    await fireEvent.press(screen.getByRole('button', { name: '카카오 로그인' }));
+
+    expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+  });
+
+  test('privacyLinkStillPresent', async () => {
+    await render(<SignInScreen />);
+    screen.getByRole('link', { name: '개인정보처리방침' });
+    screen.getByRole('button', { name: '심사용 로그인' });
   });
 });

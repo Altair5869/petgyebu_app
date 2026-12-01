@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Provider } from '@/api/types';
 import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { PetImage } from '@/components/pet-image';
 import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
+import { ReviewLoginForm } from '@/components/review-login-form';
+import { ReviewLoginLink } from '@/components/review-login-link';
 import { SocialLoginButton } from '@/components/social-login-button';
 import { errorMessage } from '@/lib/error-message';
 import { useSession } from '@/session/session-provider';
@@ -18,6 +20,8 @@ export default function SignInScreen() {
   const [pending, setPending] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appleSupported, setAppleSupported] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,12 +34,12 @@ export default function SignInScreen() {
     };
   }, []);
 
-  async function handlePress(provider: Provider) {
+  async function handlePress(provider: Provider, credential?: string) {
     if (pending) return;
     setPending(provider);
     setError(null);
     try {
-      await signIn(provider);
+      await (credential === undefined ? signIn(provider) : signIn(provider, credential));
     } catch (e) {
       // Closing the login window is the user's choice, not a failure.
       if (!(e instanceof SocialLoginCancelledError)) setError(errorMessage(e));
@@ -43,9 +47,17 @@ export default function SignInScreen() {
     }
   }
 
+  function toggleReview() {
+    const next = !reviewOpen;
+    setReviewOpen(next);
+    // Keep the password field above the keyboard once the form appears.
+    if (next) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+  }
+
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardAvoidingView behavior="padding" style={styles.container}>
+        <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text style={styles.title}>펫계부</Text>
           <View
@@ -90,9 +102,20 @@ export default function SignInScreen() {
           />
           {error && <Text style={styles.error}>{error}</Text>}
           <Text style={styles.notice}>만 14세 미만은 가입할 수 없어요.</Text>
-          <PrivacyPolicyLink />
+          {reviewOpen && (
+            <ReviewLoginForm
+              onSubmit={(password) => void handlePress('demo', password)}
+              loading={pending === 'demo'}
+              disabled={pending !== null}
+            />
+          )}
+          <View style={styles.links}>
+            <ReviewLoginLink expanded={reviewOpen} onPress={toggleReview} />
+            <PrivacyPolicyLink />
+          </View>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -115,5 +138,6 @@ const styles = StyleSheet.create({
   actions: { gap: 12 },
   invitation: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginBottom: 4 },
   error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.danger, textAlign: 'center' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' },
   notice: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: 4 },
 });

@@ -1,5 +1,5 @@
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Provider } from '@/api/types';
@@ -33,6 +33,14 @@ export default function SignInScreen() {
       active = false;
     };
   }, []);
+
+  // iOS only scrolls the focused password field into view, so the login button below it stays behind
+  // the keyboard. Once the keyboard is up (and the view has shrunk), show the whole form.
+  useEffect(() => {
+    if (!reviewOpen) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, [reviewOpen]);
 
   async function handlePress(provider: Provider, credential?: string) {
     if (pending) return;

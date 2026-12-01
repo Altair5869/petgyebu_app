@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
+import { Keyboard, ScrollView } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import SignInScreen from '@/app/sign-in';
@@ -250,6 +251,32 @@ describe('reviewer login', () => {
     await fireEvent.press(screen.getByRole('button', { name: '카카오 로그인' }));
 
     expect(screen.getByRole('button', { name: '로그인' })).toBeDisabled();
+  });
+
+  describe('keeping the form above the keyboard', () => {
+    async function showKeyboard(open: boolean) {
+      const listeners: (() => void)[] = [];
+      jest.spyOn(Keyboard, 'addListener').mockImplementation((event, listener) => {
+        if (event === 'keyboardDidShow') listeners.push(listener as () => void);
+        return { remove: jest.fn() } as never;
+      });
+      const scrollToEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await render(<SignInScreen />);
+      if (open) await fireEvent.press(screen.getByRole('button', { name: '심사용 로그인' }));
+      scrollToEnd.mockClear();
+      listeners.forEach((listener) => listener());
+      return scrollToEnd;
+    }
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('scrollsToFormWhenKeyboardShows', async () => {
+      expect(await showKeyboard(true)).toHaveBeenCalled();
+    });
+
+    test('leavesScrollAloneWhenFormClosed', async () => {
+      expect(await showKeyboard(false)).not.toHaveBeenCalled();
+    });
   });
 
   test('privacyLinkStillPresent', async () => {

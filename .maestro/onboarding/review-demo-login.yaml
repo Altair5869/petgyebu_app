@@ -1,0 +1,38 @@
+# 심사용 로그인 → 고양이 → 예산 300,000원 → 홈 → 설정에 "심사용 계정으로 로그인됨" → 회원 탈퇴 → 로그인 화면.
+# 준비: 앱은 로그인 화면 상태. .env.local은 바꾸지 않는다(데모 로그인은 입력한 비밀번호를 그대로 보낸다).
+# bootTestRun은 ok:<ID>를 받으면 (DEMO, <ID>) 계정을 만든다. 매번 새 계정이 되도록 REVIEW_PASSWORD를 처음 쓰는 값으로 준다.
+appId: com.altair.petgyebu
+env:
+  APP_URL: ${APP_URL || 'http://127.0.0.1:8081'}
+  REVIEW_PASSWORD: ${REVIEW_PASSWORD || 'ok:review-' + Date.now()}
+---
+- runFlow: ../subflows/open-app.yaml
+- extendedWaitUntil: { visible: "카카오 로그인", timeout: 120000 }
+- assertNotVisible: "심사용 비밀번호"
+# 키가 작은 화면에서는 링크 줄이 하단 안전 영역에 걸려 스크롤해야 보인다.
+- scroll
+- tapOn: "심사용 로그인"
+- extendedWaitUntil: { visible: "앱 심사용 계정이에요. 비밀번호가 있을 때만 쓸 수 있어요.", timeout: 10000 }
+- tapOn: "심사용 비밀번호"
+- inputText: ${REVIEW_PASSWORD}
+# 키보드가 떠 있는 상태 그대로 누른다. 가려져 있으면 화면 버그다.
+- waitForAnimationToEnd
+- tapOn: "로그인"
+- extendedWaitUntil: { visible: "함께할 펫을 골라 주세요", timeout: 20000 }
+- tapOn: "고양이"
+- tapOn: "다음"
+- extendedWaitUntil: { visible: ".*월 예산", timeout: 20000 }
+- tapOn: "예산 금액"
+- inputText: "300000"
+- assertVisible: "300,000"
+- runFlow: ../subflows/tap-save.yaml
+- extendedWaitUntil: { visible: "고양이, 안정", timeout: 20000 }
+- assertVisible: "300,000원 남았어요"
+- tapOn: "설정"
+- extendedWaitUntil: { visible: "심사용 계정으로 로그인됨", timeout: 20000 }
+- tapOn: "회원 탈퇴"
+- extendedWaitUntil: { visible: "회원 탈퇴할까요?", timeout: 10000 }
+- tapOn: "탈퇴"
+- extendedWaitUntil: { visible: "카카오 로그인", timeout: 20000 }
+- assertVisible: "심사용 로그인"
+- assertNotVisible: "심사용 비밀번호"

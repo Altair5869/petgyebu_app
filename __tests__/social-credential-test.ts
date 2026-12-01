@@ -301,3 +301,14 @@ describe('Apple', () => {
     expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
   });
 });
+
+describe('demo', () => {
+  test('demoSignOutAndUnlinkAreNoOps', async () => {
+    await signOutSocial('demo', false, null);
+    await unlinkSocial('demo', false, null);
+    expect(kakaoLogout).not.toHaveBeenCalled();
+    expect(kakaoUnlink).not.toHaveBeenCalled();
+    expect(GoogleSignin.signOut).not.toHaveBeenCalled();
+    expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
+  });
+});

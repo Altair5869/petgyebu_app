@@ -57,6 +57,7 @@ function storeWith(token: string | null) {
 function Probe() {
   const { state, signIn, refreshStage, retry, signOut, deleteAccount } = useSession();
   const [deleteError, setDeleteError] = useState('');
+  const [signInError, setSignInError] = useState('');
   return (
     <>
       <Text>{state.status === 'signedIn' ? `signedIn:${state.stage}` : state.status}</Text>
@@ -67,6 +68,16 @@ function Probe() {
       <Pressable onPress={() => signIn('kakao')}>
         <Text>signIn</Text>
       </Pressable>
+      <Pressable onPress={() => signIn('demo', 'typed-secret').catch(() => setSignInError('demo failed'))}>
+        <Text>signInDemo</Text>
+      </Pressable>
+      <Pressable onPress={() => signIn('demo', '').catch((e) => setSignInError(`demo error:${e.message}`))}>
+        <Text>signInDemoEmpty</Text>
+      </Pressable>
+      <Pressable onPress={() => signOut('DEMO')}>
+        <Text>signOutDemo</Text>
+      </Pressable>
+      <Text>{signInError}</Text>
       <Pressable onPress={() => refreshStage()}>
         <Text>refresh</Text>
       </Pressable>
@@ -240,6 +251,36 @@ test('signIn logs in with the dev credential and resolves the stage', async () =
   expect(JSON.parse(body as string).credential).toBe('ok:test-user');
 });
 
+test('demoSignInSendsPasswordAsIs', async () => {
+  handler = (url) => {
+    if (url.endsWith('/auth/login/demo')) return jsonResponse(200, TOKENS);
+    return jsonResponse(409, { code: 'PET_REQUIRED' });
+  };
+  await renderSession(storeWith(null));
+  await screen.findByText('signedOut');
+
+  // devLoginId is set in this file's config mock and __DEV__ is true, yet demo must not use `ok:`.
+  await fireEvent.press(screen.getByText('signInDemo'));
+
+  await screen.findByText('signedIn:pet');
+  expect(JSON.parse(bodies['http://api.test/api/v1/auth/login/demo'] as string)).toEqual({ credential: 'typed-secret' });
+});
+
+test('demo sign-in without a password throws before any request', async () => {
+  const urls: string[] = [];
+  handler = (url) => {
+    urls.push(url);
+    return jsonResponse(500);
+  };
+  await renderSession(storeWith(null));
+  await screen.findByText('signedOut');
+
+  await fireEvent.press(screen.getByText('signInDemoEmpty'));
+
+  await screen.findByText('demo error:demo password required');
+  expect(urls).toHaveLength(0);
+});
+
 test('refreshStage re-resolves the stage from the server', async () => {
   handler = (url) => {
     if (url.endsWith('/auth/refresh')) return jsonResponse(200, TOKENS);
@@ -388,6 +429,26 @@ describe('leaving the session', () => {
     await fireEvent.press(screen.getByText('signOut'));
 
     await screen.findByText('signedOut');
+  });
+
+  test('toProviderMapsDemo: signing out a demo account leaves every SDK alone', async () => {
+    await signedIn();
+    handler = () => jsonResponse(204);
+    const g = globalThis as { __DEV__?: boolean };
+    const dev = g.__DEV__;
+    g.__DEV__ = false;
+    try {
+      await fireEvent.press(screen.getByText('signOutDemo'));
+      await screen.findByText('signedOut');
+      const kakao = require('@react-native-seoul/kakao-login') as Record<string, jest.Mock>;
+      const { GoogleSignin } = require('@react-native-google-signin/google-signin') as {
+        GoogleSignin: Record<string, jest.Mock>;
+      };
+      expect(kakao.logout).not.toHaveBeenCalled();
+      expect(GoogleSignin.signOut).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = dev;
+    }
   });
 
   test('signing out an Apple account leaves the Kakao and Google SDKs alone', async () => {

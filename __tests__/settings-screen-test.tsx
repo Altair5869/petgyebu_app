@@ -69,6 +69,13 @@ test('showsAppleProviderLabel', async () => {
   await screen.findByText('Apple로 로그인됨');
 });
 
+test('showsDemoProviderLabel', async () => {
+  mockApi.getMe.mockResolvedValue({ id: 1, provider: 'DEMO', petType: 'CAT' });
+  await render(<SettingsScreen />);
+
+  await screen.findByText('심사용 계정으로 로그인됨');
+});
+
 test('changes the pet optimistically and locks both choices while saving', async () => {
   let resolve: (value: unknown) => void = () => {};
   mockApi.putPet.mockReturnValue(new Promise((r) => (resolve = r)));

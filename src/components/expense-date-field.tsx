@@ -2,7 +2,7 @@ import DatePicker from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 
-import { dateToSeoulDay, seoulDayToDate } from '@/lib/month';
+import { dateToSeoulDay, fullDayLabel, seoulDayToDate } from '@/lib/month';
 import { colors, fonts } from '@/theme';
 
 type Props = {
@@ -12,11 +12,6 @@ type Props = {
   onChange: (day: string) => void;
   os?: string;
 };
-
-function fullDayLabel(day: string): string {
-  const [year, month, date] = day.split('-').map(Number);
-  return `${year}년 ${month}월 ${date}일`;
-}
 
 // The Android dialog shows and returns the device's local calendar day, so it gets local noon of
 // the Seoul day instead of Seoul noon (which is the previous local day west of UTC-3).

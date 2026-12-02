@@ -19,7 +19,7 @@ type Props = {
 // so values and limits pass through without time zone conversion and compare as strings.
 export function ExpenseDateField({ day, minDay, maxDay, onChange }: Props) {
   return (
-    <View style={styles.field}>
+    <View testID="expense-date-field" style={styles.field}>
       <Text style={styles.text}>{fullDayLabel(day)}</Text>
       <input
         type="date"
@@ -67,8 +67,10 @@ const overlayStyle: CSSProperties = {
 };
 
 const styles = StyleSheet.create({
+  // Hugs the label like a button so no empty space is left on the right.
   field: {
     position: 'relative',
+    alignSelf: 'flex-start',
     minHeight: 56,
     justifyContent: 'center',
     borderWidth: 1,

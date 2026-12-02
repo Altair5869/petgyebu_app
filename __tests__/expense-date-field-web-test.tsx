@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { ExpenseDateField } from '@/components/expense-date-field.web';
 
@@ -63,4 +64,11 @@ test('ignores a click when showPicker is missing or throws', async () => {
       },
     },
   });
+});
+
+// The field hugs its label like a button instead of stretching across the form (no empty right side).
+test('fits the field to the date label', async () => {
+  await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
+  const field = screen.getByTestId('expense-date-field');
+  expect(StyleSheet.flatten(field.props.style)).toEqual(expect.objectContaining({ alignSelf: 'flex-start' }));
 });

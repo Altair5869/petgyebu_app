@@ -54,7 +54,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "build:web": "expo export --platform web --output-dir dist",
-    "build:ait": "npm run build:web && ait build"
+    "build:ait": "PETGYEBU_AIT_BUILD=1 npm run build:web -- --clear && ait build && node scripts/check-no-eval.js dist"
   },
   "private": true,
   "jest": {

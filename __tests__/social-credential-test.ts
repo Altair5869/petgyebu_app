@@ -312,3 +312,7 @@ describe('demo', () => {
     expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
   });
 });
+
+test('nativeBuildsHaveNoTossLogin', async () => {
+  await expect(getSocialCredential('toss', false, null)).rejects.toBeInstanceOf(SocialLoginUnavailableError);
+});

@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
-import { Alert } from 'react-native';
 
 import { ApiError, RequestTimeoutError } from '@/api/client';
 import SettingsScreen from '@/app/settings/index';
+import { confirm } from '@/lib/confirm';
 import { CONNECTION_ERROR } from '@/lib/error-message';
 import { SocialLoginCancelledError, SocialLoginUnavailableError } from '@/session/social-login-errors';
 
@@ -15,6 +15,9 @@ const mockDeleteAccount = jest.fn();
 jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ api: mockApi, signOut: mockSignOut, deleteAccount: mockDeleteAccount }),
 }));
+
+jest.mock('@/lib/confirm', () => ({ confirm: jest.fn() }));
+const mockConfirm = confirm as jest.Mock;
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));
 
@@ -146,50 +149,74 @@ test('signs out with the signed-in provider', async () => {
   expect(screen.getByRole('radio', { name: '강아지' })).toBeDisabled();
 });
 
+describe('web (Apps in Toss mini app)', () => {
+  test('hides sign-out, keeps withdrawal and shows the Toss provider', async () => {
+    mockApi.getMe.mockResolvedValue({ id: 1, provider: 'TOSS', petType: 'CAT' });
+    await render(<SettingsScreen os="web" />);
+
+    await screen.findByText('토스로 시작함');
+    expect(screen.queryByRole('button', { name: '로그아웃' })).toBeNull();
+    expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeOnTheScreen();
+  });
+
+  test('keeps sign-out on iOS', async () => {
+    await render(<SettingsScreen os="ios" />);
+    expect(await screen.findByRole('button', { name: '로그아웃' })).toBeOnTheScreen();
+  });
+});
+
 describe('account deletion', () => {
-  function pressedAlertButtons() {
-    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    return spy;
-  }
+  const acceptConfirm = () => mockConfirm.mockResolvedValue(true);
 
   afterEach(() => jest.restoreAllMocks());
 
   test('asks first and does nothing on cancel', async () => {
-    const alert = pressedAlertButtons();
+    mockConfirm.mockResolvedValue(false);
     await render(<SettingsScreen />);
 
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
 
-    expect(alert).toHaveBeenCalledWith(
-      '회원 탈퇴할까요?',
-      '지출과 예산 기록이 모두 삭제되고 되돌릴 수 없어요.',
-      expect.any(Array),
-    );
-    const buttons = alert.mock.calls[0][2]!;
-    const cancel = buttons.find((b) => b.text === '취소');
-    cancel?.onPress?.();
+    expect(mockConfirm).toHaveBeenCalledWith({
+      title: '회원 탈퇴할까요?',
+      message: '지출과 예산 기록이 모두 삭제되고 되돌릴 수 없어요.',
+      confirmLabel: '탈퇴',
+      destructive: true,
+    });
+    await act(async () => {});
     expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
+  test('two taps before the confirm is answered delete once', async () => {
+    const answers: ((value: boolean) => void)[] = [];
+    mockConfirm.mockImplementation(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    mockDeleteAccount.mockResolvedValue(undefined);
+    await render(<SettingsScreen />);
+    const withdraw = await screen.findByRole('button', { name: '회원 탈퇴' });
+
+    await fireEvent.press(withdraw);
+    await fireEvent.press(withdraw);
+    await act(async () => answers.forEach((answer) => answer(true)));
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+  });
+
   test('deletes with the provider after confirming', async () => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     mockDeleteAccount.mockResolvedValue(undefined);
     await render(<SettingsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
-
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await act(async () => {});
 
     expect(mockDeleteAccount).toHaveBeenCalledWith('KAKAO');
   });
 
   test('appleReauthCancelShowsNoErrorAndReenablesDelete', async () => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
     mockDeleteAccount.mockRejectedValue(new SocialLoginCancelledError());
     await render(<SettingsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
-
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await act(async () => {});
 
     expect(mockDeleteAccount).toHaveBeenCalledWith('APPLE');
     expect(screen.queryByText(CONNECTION_ERROR)).toBeNull();
@@ -201,27 +228,26 @@ describe('account deletion', () => {
     ['appleServerUnavailableShowsDeletionUnavailableMessage', new ApiError(503, 'SOCIAL_LOGIN_UNAVAILABLE')],
     ['appleNoReauthCodeShowsDeletionUnavailableMessage', new SocialLoginUnavailableError('apple')],
   ])('%s', async (_name, failure) => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     mockApi.getMe.mockResolvedValue({ id: 1, provider: 'APPLE', petType: 'CAT' });
     mockDeleteAccount.mockRejectedValue(failure);
     await render(<SettingsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
-
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await act(async () => {});
 
     await screen.findByText('지금은 탈퇴할 수 없어요. 잠시 후 다시 시도해 주세요.');
     expect(screen.getByRole('button', { name: '회원 탈퇴' })).toBeEnabled();
   });
 
   test('disables the back button and swipe while deleting and restores them afterwards', async () => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     let finish!: () => void;
     mockDeleteAccount.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
     await render(<SettingsScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
+    const withdraw = await screen.findByRole('button', { name: '회원 탈퇴' });
     expect(mockStackOptions).toMatchObject({ gestureEnabled: true, headerBackVisible: true });
 
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await fireEvent.press(withdraw);
     expect(mockStackOptions).toMatchObject({ gestureEnabled: false, headerBackVisible: false });
 
     await act(async () => finish());
@@ -229,19 +255,18 @@ describe('account deletion', () => {
   });
 
   test('explains a timed-out deletion and re-enables the buttons', async () => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     mockDeleteAccount.mockRejectedValue(new RequestTimeoutError());
     await render(<SettingsScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '회원 탈퇴' }));
-
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await act(async () => {});
 
     await screen.findByText('탈퇴됐는지 확인하지 못했어요. 다시 시도해 주세요.');
     expect(screen.getByRole('button', { name: '로그아웃' })).toBeEnabled();
   });
 
   test('keeps a deletion error when a slower focus reload lands afterwards', async () => {
-    const alert = pressedAlertButtons();
+    acceptConfirm();
     mockDeleteAccount.mockRejectedValue(new RequestTimeoutError());
     await render(<SettingsScreen />);
     await screen.findByRole('button', { name: '회원 탈퇴' });
@@ -250,7 +275,7 @@ describe('account deletion', () => {
     mockApi.getMe.mockReturnValueOnce(new Promise((r) => (resolveMe = r)));
     await act(async () => mockFocusEffect?.());
     await fireEvent.press(screen.getByRole('button', { name: '회원 탈퇴' }));
-    await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === '탈퇴')!.onPress!());
+    await act(async () => {});
     await screen.findByText('탈퇴됐는지 확인하지 못했어요. 다시 시도해 주세요.');
 
     await act(async () => resolveMe({ id: 1, provider: 'KAKAO', petType: 'CAT' }));

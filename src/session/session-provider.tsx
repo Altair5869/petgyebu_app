@@ -50,6 +50,7 @@ function isUnauthorized(error: unknown): boolean {
 function toProvider(provider: Me['provider']): Provider {
   if (provider === 'KAKAO') return 'kakao';
   if (provider === 'APPLE') return 'apple';
+  if (provider === 'TOSS') return 'toss';
   if (provider === 'DEMO') return 'demo';
   return 'google';
 }

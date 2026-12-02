@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, RequestTimeoutError } from '@/api/client';
@@ -8,6 +8,7 @@ import type { Me, PetType } from '@/api/types';
 import { Button } from '@/components/button';
 import { LoadingView, MessageView } from '@/components/message-view';
 import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
+import { confirm } from '@/lib/confirm';
 import { CONNECTION_ERROR, errorMessage } from '@/lib/error-message';
 import { formatWon } from '@/lib/money';
 import { currentMonth, monthTitle } from '@/lib/month';
@@ -21,6 +22,7 @@ const PROVIDER_LABELS: Record<Me['provider'], string> = {
   KAKAO: '카카오로 로그인됨',
   GOOGLE: 'Google로 로그인됨',
   APPLE: 'Apple로 로그인됨',
+  TOSS: '토스로 시작함',
   DEMO: '심사용 계정으로 로그인됨',
 };
 const DELETE_UNAVAILABLE = '지금은 탈퇴할 수 없어요. 잠시 후 다시 시도해 주세요.';
@@ -29,7 +31,7 @@ const DELETE_TIMEOUT = '탈퇴됐는지 확인하지 못했어요. 다시 시도
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; budgetAmount: number | null };
 type Busy = 'pet' | 'signOut' | 'delete' | null;
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ os = Platform.OS }: { os?: typeof Platform.OS }) {
   const { api, signOut, deleteAccount } = useSession();
   const month = currentMonth();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -127,11 +129,20 @@ export default function SettingsScreen() {
     if (mounted.current) setBusy(null);
   }
 
-  function confirmDelete(provider: Me['provider']) {
-    Alert.alert('회원 탈퇴할까요?', '지출과 예산 기록이 모두 삭제되고 되돌릴 수 없어요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '탈퇴', style: 'destructive', onPress: () => void handleDelete(provider) },
-    ]);
+  // A second tap while a confirm is open (or a request is running) must not queue another one.
+  const confirming = useRef(false);
+  async function confirmDelete(provider: Me['provider']) {
+    if (confirming.current || busy !== null) return;
+    confirming.current = true;
+    const accepted = await confirm({
+      title: '회원 탈퇴할까요?',
+      message: '지출과 예산 기록이 모두 삭제되고 되돌릴 수 없어요.',
+      confirmLabel: '탈퇴',
+      destructive: true,
+    }).finally(() => {
+      confirming.current = false;
+    });
+    if (accepted && mounted.current) await handleDelete(provider);
   }
 
   if (load.status === 'loading') return <LoadingView />;
@@ -168,12 +179,14 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>계정</Text>
           <Text style={styles.body}>{PROVIDER_LABELS[me.provider]}</Text>
-          <Button label="로그아웃" onPress={() => void handleSignOut(me.provider)} loading={busy === 'signOut'} disabled={locked} variant="secondary" />
+          {os !== 'web' && (
+            <Button label="로그아웃" onPress={() => void handleSignOut(me.provider)} loading={busy === 'signOut'} disabled={locked} variant="secondary" />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="회원 탈퇴"
             disabled={locked}
-            onPress={() => confirmDelete(me.provider)}
+            onPress={() => void confirmDelete(me.provider)}
             style={({ pressed }) => [styles.dangerTarget, locked && styles.inactive, pressed && styles.pressed]}>
             <Text style={styles.danger}>회원 탈퇴</Text>
           </Pressable>

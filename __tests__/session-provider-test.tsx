@@ -4,7 +4,7 @@ import { Pressable, Text } from 'react-native';
 
 import { REQUEST_TIMEOUT_MS, type TokenStore } from '@/api/client';
 import { SessionProvider, useSession } from '@/session/session-provider';
-import { getAppleReauthCode } from '@/session/social-credential';
+import { getAppleReauthCode, getSocialCredential } from '@/session/social-credential';
 import { SocialLoginCancelledError } from '@/session/social-login-errors';
 
 jest.mock('expo-secure-store', () => ({}));
@@ -21,7 +21,11 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 }));
 jest.mock('@/session/social-credential', () => {
   const actual = jest.requireActual('@/session/social-credential');
-  return { ...actual, getAppleReauthCode: jest.fn(actual.getAppleReauthCode) };
+  return {
+    ...actual,
+    getAppleReauthCode: jest.fn(actual.getAppleReauthCode),
+    getSocialCredential: jest.fn(actual.getSocialCredential),
+  };
 });
 jest.mock('@/config', () => ({
   devLoginId: 'test-user',
@@ -67,6 +71,9 @@ function Probe() {
       </Pressable>
       <Pressable onPress={() => signIn('kakao')}>
         <Text>signIn</Text>
+      </Pressable>
+      <Pressable onPress={() => signIn('toss').catch(() => setSignInError('toss failed'))}>
+        <Text>signInToss</Text>
       </Pressable>
       <Pressable onPress={() => signIn('demo', 'typed-secret').catch(() => setSignInError('demo failed'))}>
         <Text>signInDemo</Text>
@@ -254,6 +261,26 @@ test('signIn logs in with the dev credential and resolves the stage', async () =
   expect(JSON.parse(body as string).credential).toBe('ok:test-user');
 });
 
+test('tossSignInRequestsAFreshCodeOnRetry', async () => {
+  let fail = true;
+  handler = (url) => {
+    if (url.endsWith('/auth/login/toss')) return fail ? jsonResponse(500) : jsonResponse(200, TOKENS);
+    return jsonResponse(409, { code: 'PET_REQUIRED' });
+  };
+  jest.mocked(getSocialCredential).mockResolvedValueOnce('c1').mockResolvedValueOnce('c2');
+  await renderSession(storeWith(null));
+  await screen.findByText('signedOut');
+
+  await fireEvent.press(screen.getByText('signInToss'));
+  await screen.findByText('toss failed');
+  expect(JSON.parse(bodies['http://api.test/api/v1/auth/login/toss'] as string)).toEqual({ credential: 'c1' });
+
+  fail = false;
+  await fireEvent.press(screen.getByText('signInToss'));
+  await screen.findByText('signedIn:pet');
+  expect(JSON.parse(bodies['http://api.test/api/v1/auth/login/toss'] as string)).toEqual({ credential: 'c2' });
+});
+
 test('demoSignInSendsPasswordAsIs', async () => {
   handler = (url) => {
     if (url.endsWith('/auth/login/demo')) return jsonResponse(200, TOKENS);
@@ -345,6 +372,22 @@ describe('leaving the session', () => {
 
     await screen.findByText('signedOut');
     expect(store.clear).toHaveBeenCalled();
+  });
+
+  test('deleteAccount does not sign in again by itself', async () => {
+    await signedIn();
+    handler = () => jsonResponse(204);
+    (getSocialCredential as jest.Mock).mockClear();
+    const requestsBefore = (globalThis.fetch as jest.Mock).mock.calls.length;
+
+    await fireEvent.press(screen.getByText('delete'));
+    await screen.findByText('signedOut');
+    await act(async () => {});
+
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(getSocialCredential).not.toHaveBeenCalled();
+    const urls = (globalThis.fetch as jest.Mock).mock.calls.slice(requestsBefore).map(([url]) => String(url));
+    expect(urls.filter((url) => url.includes('/auth/') && !url.includes('/logout'))).toEqual([]);
   });
 
   test('deleteAccount ends the session without throwing when the delete and the refresh both answer 401', async () => {

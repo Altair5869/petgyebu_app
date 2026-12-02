@@ -13,6 +13,32 @@ GitHub Actions(`.github/workflows/ci.yml`)가 모든 push·PR에서 lint, typech
 
 `expo-env.d.ts`는 git에 올리지 않는 자동 생성 파일이다. 새로 clone했다면 `npx expo start`를 한 번 실행한 뒤 타입 검사를 한다.
 
+## 앱인토스 미니앱 (웹 빌드, F-M01)
+
+같은 코드베이스에서 앱인토스 미니앱용 웹 번들을 만든다. 로그인은 토스 인가 코드(`POST /auth/login/toss`)뿐이고, 웹 전용 구현은 `.web.ts(x)` 파일에 있다(`social-credential`, `token-store`, `sign-in`, `confirm`, `expense-date-field`). 네이티브 번들에는 `@apps-in-toss/web-framework`가 들어가지 않아야 한다.
+
+```bash
+npm run build:web   # expo export --platform web → dist/
+npm run build:ait   # build:web 후 ait build → .ait 파일 (콘솔 업로드용)
+```
+
+- `apps-in-toss.config.ts`의 `appName`은 지금 `petgyebu` 자리표시자다. 콘솔에 앱을 등록한 뒤 실제 appName으로 바꾼다.
+- `@apps-in-toss/web-framework` 3.12.0의 `ait-format` 의존성은 Node 24 이상을 요구한다. 로컬과 CI는 Node 22이며 빌드는 경고만 내고 동작했다. 경고가 오류가 되면 Node 24로 올린다.
+- 확대 방지 viewport는 `public/index.html`(Expo 기본 템플릿 복사본)에서 설정한다. `web.output`이 `single`이라 `+html.tsx`는 쓰지 않는다.
+- 브라우저 로컬 확인: 백엔드를 `PETGYEBU_CORS_ALLOWED_ORIGINS=http://localhost:8081 ./gradlew bootTestRun`으로 띄우고, `EXPO_PUBLIC_API_BASE_URL`이 `http://localhost:8080/api/v1`인 상태에서 `EXPO_PUBLIC_DEV_LOGIN_ID=web-<새 ID> npx expo start --web --port 8081`을 실행한다. 프록시 없이 브라우저가 백엔드를 직접 호출한다(CORS).
+- 주의: 앱인토스 `Storage`와 `User`는 토스 WebView 밖(일반 브라우저)에서는 오류를 던진다(`window.ReactNativeWebView`가 없음). 운영 빌드에서는 `token-store.web.ts`가 이를 "로그인 안 됨"으로 읽어 소개 화면이 뜨고, "시작하기"는 "지금은 로그인할 수 없어요"를 보인다. 개발 빌드(`__DEV__`)에서만 `localStorage`로 대신 저장하므로 위 명령만으로 브라우저 확인이 된다. 실제 `Storage` 확인은 토스 앱(QR)에서만 가능하다.
+- 아직 확인하지 않은 것: 토스 앱 QR 실행, 토스 내비게이션 바와 스택 헤더의 뒤로가기 중복·첫 화면 뒤로가기 종료, 실제 mTLS 토큰 교환.
+
+### 앱인토스 제출 전 QR 필수 확인
+
+토스 앱에서 QR로 직접 열어 아래를 확인하기 전에는 제출하지 않는다.
+
+- [ ] 삭제·탈퇴 확인창(`window.confirm`): 안드로이드 WebView는 호스트가 `onJsConfirm`을 구현하지 않으면 오류 없이 `false`만 돌려줘서 삭제·탈퇴 버튼이 아무 일도 하지 않는다. 그렇다면 `src/lib/confirm.web.ts`를 같은 시그니처의 앱 안 모달로 바꾼다.
+- [ ] 뒤로가기: 스택 헤더의 뒤로가기 버튼과 토스 내비게이션 바의 뒤로가기 버튼이 헤더가 있는 화면에서 겹쳐 보이는지, 첫 화면에서 뒤로가기를 누르면 미니앱이 닫히는지 확인한다.
+- [ ] 개인정보처리방침 링크: 지금은 `expo-web-browser`가 `window.open`으로 연다. 토스 WebView에서 열리지 않으면 SDK `openURL`로 바꾼다.
+- [ ] 실제 `Storage`와 `createAnonymousKeyAuthCode`: 토스 WebView 밖에서는 둘 다 오류를 던지므로 토스 앱에서만 실제 동작(토큰 저장·복원, 로그인 코드 발급)을 확인할 수 있다.
+- [ ] 실제 mTLS 교환: 콘솔에서 발급한 인증서로 서버가 토스와 코드 교환을 실제로 하는지 확인한다. 설정이 일부만 있으면 서버는 503으로 로그인을 막는다.
+
 ## 홈 펫 상호작용
 
 - 홈의 고양이와 강아지에 적용한다. 기존 155×120 크기·위치와 나머지 화면 디자인은 유지한다.

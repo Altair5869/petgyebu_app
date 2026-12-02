@@ -30,10 +30,19 @@ export function ExpenseDateField({ day, minDay, maxDay, onChange }: Props) {
   );
 }
 
+// Mobile browsers give date inputs a native appearance with an intrinsic minimum width that ignores
+// width: 100%, which pushed the field past the right edge in the Toss app. Drop the native
+// appearance and let the field shrink to its container.
 const inputStyle: CSSProperties = {
   boxSizing: 'border-box',
+  display: 'block',
   minHeight: 56,
   width: '100%',
+  maxWidth: '100%',
+  minWidth: 0,
+  appearance: 'none',
+  WebkitAppearance: 'none',
+  textAlign: 'left',
   border: `1px solid ${colors.border}`,
   borderRadius: 16,
   backgroundColor: colors.surface,

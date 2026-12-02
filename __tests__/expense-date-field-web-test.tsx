@@ -29,3 +29,20 @@ test.each(['', '2025-12-31', '2026-10-26'])('ignores %p', async (value) => {
   await fireEvent(input(), 'change', { target: { value } });
   expect(onChange).not.toHaveBeenCalled();
 });
+
+// Mobile WebKit and Chrome give date inputs an intrinsic min width and native appearance that ignore
+// width: 100%, so the field spilled past the right edge in the Toss app. The style must let it shrink.
+test('stays inside its container on narrow screens', async () => {
+  await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
+  expect(input().props.style).toEqual(
+    expect.objectContaining({
+      display: 'block',
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      boxSizing: 'border-box',
+      appearance: 'none',
+      WebkitAppearance: 'none',
+    }),
+  );
+});

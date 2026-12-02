@@ -65,3 +65,9 @@ export function monthName(month: string): string {
 export function parseMonthParam(value: string | undefined, now: Date = new Date()): string | null {
   return value && /^\d{4}-\d{2}$/.test(value) && value >= EARLIEST_MONTH && value <= currentMonth(now) ? value : null;
 }
+
+// '2026-12-02' → '2026년 12월 2일' (the expense date field label on Android and web).
+export function fullDayLabel(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return `${year}년 ${month}월 ${date}일`;
+}

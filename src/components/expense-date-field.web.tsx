@@ -1,5 +1,7 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { fullDayLabel } from '@/lib/month';
 import { colors, fonts } from '@/theme';
 
 type Props = {
@@ -10,44 +12,71 @@ type Props = {
   os?: string;
 };
 
+// iOS WebKit centres a date input's value and pins it to the top of the box, ignoring text-align and
+// vertical padding. So the field draws its own label laid out like the Android field, and the real
+// <input type="date"> sits on top, transparent, to receive the tap and open the system picker.
 // Days are zero-padded YYYY-MM-DD Seoul calendar days, the same format <input type="date"> uses,
 // so values and limits pass through without time zone conversion and compare as strings.
 export function ExpenseDateField({ day, minDay, maxDay, onChange }: Props) {
   return (
-    <input
-      type="date"
-      data-testid="expense-date"
-      aria-label="날짜"
-      value={day}
-      min={minDay}
-      max={maxDay}
-      style={inputStyle}
-      onChange={(event) => {
-        const picked = event.target.value;
-        if (picked && picked >= minDay && picked <= maxDay) onChange(picked);
-      }}
-    />
+    <View style={styles.field}>
+      <Text style={styles.text}>{fullDayLabel(day)}</Text>
+      <input
+        type="date"
+        data-testid="expense-date"
+        aria-label="날짜"
+        value={day}
+        min={minDay}
+        max={maxDay}
+        style={overlayStyle}
+        onClick={openPicker}
+        onChange={(event) => {
+          const picked = event.target.value;
+          if (picked && picked >= minDay && picked <= maxDay) onChange(picked);
+        }}
+      />
+    </View>
   );
 }
 
-// Mobile browsers give date inputs a native appearance with an intrinsic minimum width that ignores
-// width: 100%, which pushed the field past the right edge in the Toss app. Drop the native
-// appearance and let the field shrink to its container.
-const inputStyle: CSSProperties = {
-  boxSizing: 'border-box',
-  display: 'block',
-  minHeight: 56,
+// Desktop browsers only open the picker from their own icon; mobile browsers open it on any tap.
+function openPicker(event: MouseEvent<HTMLInputElement>) {
+  try {
+    event.currentTarget.showPicker?.();
+  } catch {
+    // Some browsers refuse showPicker outside a trusted gesture; the input still takes the tap.
+  }
+}
+
+const overlayStyle: CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
   width: '100%',
-  maxWidth: '100%',
-  minWidth: 0,
+  height: '100%',
+  margin: 0,
+  padding: 0,
+  border: 0,
+  opacity: 0,
+  cursor: 'pointer',
+  // Below 16px iOS zooms the page when the input is focused.
+  fontSize: 16,
+  boxSizing: 'border-box',
   appearance: 'none',
   WebkitAppearance: 'none',
-  textAlign: 'left',
-  border: `1px solid ${colors.border}`,
-  borderRadius: 16,
-  backgroundColor: colors.surface,
-  padding: '0 16px',
-  fontFamily: fonts.regular,
-  fontSize: 16,
-  color: colors.text,
 };
+
+const styles = StyleSheet.create({
+  field: {
+    position: 'relative',
+    minHeight: 56,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 16,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  text: { fontFamily: fonts.regular, fontSize: 16, color: colors.text },
+});

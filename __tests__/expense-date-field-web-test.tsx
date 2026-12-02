@@ -30,19 +30,37 @@ test.each(['', '2025-12-31', '2026-10-26'])('ignores %p', async (value) => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-// Mobile WebKit and Chrome give date inputs an intrinsic min width and native appearance that ignore
-// width: 100%, so the field spilled past the right edge in the Toss app. The style must let it shrink.
-test('stays inside its container on narrow screens', async () => {
+// iOS WebKit centres the value of a date input and pins it to the top, so the field shows our own
+// label laid out like the Android field and keeps the real input as a transparent tap target on top.
+test('shows the day as a label laid out like the native field', async () => {
+  await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
+  expect(screen.getByText('2026년 10월 25일')).toBeTruthy();
+});
+
+test('covers the field with a transparent date input that receives the tap', async () => {
   await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
   expect(input().props.style).toEqual(
-    expect.objectContaining({
-      display: 'block',
-      width: '100%',
-      maxWidth: '100%',
-      minWidth: 0,
-      boxSizing: 'border-box',
-      appearance: 'none',
-      WebkitAppearance: 'none',
-    }),
+    expect.objectContaining({ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0 }),
   );
+  // Below 16px iOS zooms the page when the input is focused.
+  expect(input().props.style.fontSize).toBeGreaterThanOrEqual(16);
+});
+
+test('opens the browser picker on click where showPicker exists', async () => {
+  await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
+  const showPicker = jest.fn();
+  await fireEvent(input(), 'click', { currentTarget: { showPicker } });
+  expect(showPicker).toHaveBeenCalled();
+});
+
+test('ignores a click when showPicker is missing or throws', async () => {
+  await render(<ExpenseDateField {...baseProps} onChange={jest.fn()} />);
+  await fireEvent(input(), 'click', { currentTarget: {} });
+  await fireEvent(input(), 'click', {
+    currentTarget: {
+      showPicker: () => {
+        throw new Error('NotAllowedError');
+      },
+    },
+  });
 });

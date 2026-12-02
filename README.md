@@ -22,7 +22,13 @@ npm run build:web   # expo export --platform web → dist/
 npm run build:ait   # build:web 후 ait build → .ait 파일 (콘솔 업로드용)
 ```
 
-- `apps-in-toss.config.ts`의 `appName`은 지금 `petgyebu` 자리표시자다. 콘솔에 앱을 등록한 뒤 실제 appName으로 바꾼다.
+`build:ait`는 `PETGYEBU_AIT_BUILD=1`로 웹 번들을 만든다. 앱인토스 검수는 번들 안의 `eval`을 반려하므로(2026-12-02 반려), `metro.config.js`가 이때만 Expo의 `fetchThenEvalJs`와 `expo-modules-core` 웹 uuid를 `web-shims/`의 `eval` 없는 버전으로 바꾼다. 둘 다 운영 웹 빌드에서는 실행되지 않는 경로다. 빌드 마지막에 `scripts/check-no-eval.js`가 `dist`에 `eval`·`new Function`이 남아 있으면 실패시킨다. 운영 업로드용은 API 주소를 운영 서버로 주고 개발용 ID는 비워서 만든다.
+
+```bash
+EXPO_PUBLIC_API_BASE_URL=<운영 API 주소>/api/v1 EXPO_PUBLIC_DEV_LOGIN_ID= npm run build:ait
+```
+
+- `apps-in-toss.config.ts`의 `appName`은 콘솔에 등록한 `petgyebu`다(2026-12-02 등록, 바꿀 수 없음).
 - `@apps-in-toss/web-framework` 3.12.0의 `ait-format` 의존성은 Node 24 이상을 요구한다. 로컬과 CI는 Node 22이며 빌드는 경고만 내고 동작했다. 경고가 오류가 되면 Node 24로 올린다.
 - 확대 방지 viewport는 `public/index.html`(Expo 기본 템플릿 복사본)에서 설정한다. `web.output`이 `single`이라 `+html.tsx`는 쓰지 않는다.
 - 브라우저 로컬 확인: 백엔드를 `PETGYEBU_CORS_ALLOWED_ORIGINS=http://localhost:8081 ./gradlew bootTestRun`으로 띄우고, `EXPO_PUBLIC_API_BASE_URL`이 `http://localhost:8080/api/v1`인 상태에서 `EXPO_PUBLIC_DEV_LOGIN_ID=web-<새 ID> npx expo start --web --port 8081`을 실행한다. 프록시 없이 브라우저가 백엔드를 직접 호출한다(CORS).

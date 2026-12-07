@@ -39,7 +39,6 @@ export type Expense = {
 
 export type NewExpense = Omit<Expense, 'id'>;
 
-// PATCH body: only the changed fields.
 export type PhotoScanItem = {
   amount: number;
   expenseDate: string;
@@ -49,6 +48,7 @@ export type PhotoScanItem = {
 
 export type PhotoScanResult = { items: PhotoScanItem[] };
 
+// PATCH body: only the changed fields.
 export type ExpenseUpdate = Partial<NewExpense>;
 
 export type ExpensePage = { items: Expense[]; nextCursor: string | null };

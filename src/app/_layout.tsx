@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { LoadingView, MessageView } from '@/components/message-view';
 import { apiBaseUrl } from '@/config';
 import { CONNECTION_ERROR } from '@/lib/error-message';
+import { SHOW_HEADER_BACK } from '@/lib/header-back';
 import { SessionProvider, useSession } from '@/session/session-provider';
 import { colors, fonts } from '@/theme';
 
@@ -52,6 +53,9 @@ function RootNavigator() {
       headerTitleStyle: { color: colors.text, fontFamily: fonts.bold },
       headerBackTitleStyle: { fontFamily: fonts.regular },
       headerShadowVisible: false,
+      headerBackVisible: SHOW_HEADER_BACK ? undefined : false,
+      // The web header ignores headerBackVisible and draws a back button unless headerLeft is set.
+      headerLeft: SHOW_HEADER_BACK ? undefined : () => null,
       contentStyle: { backgroundColor: colors.background },
     }}>
       <Stack.Protected guard={state.status === 'signedOut'}>

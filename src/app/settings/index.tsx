@@ -10,6 +10,7 @@ import { LoadingView, MessageView } from '@/components/message-view';
 import { PrivacyPolicyLink } from '@/components/privacy-policy-link';
 import { confirm } from '@/lib/confirm';
 import { CONNECTION_ERROR, errorMessage } from '@/lib/error-message';
+import { SHOW_HEADER_BACK } from '@/lib/header-back';
 import { formatWon } from '@/lib/money';
 import { currentMonth, monthTitle } from '@/lib/month';
 import { PET_LABELS } from '@/lib/pet';
@@ -152,7 +153,7 @@ export default function SettingsScreen({ os = Platform.OS }: { os?: typeof Platf
   const locked = busy !== null;
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      <Stack.Screen options={{ gestureEnabled: busy !== 'delete', headerBackVisible: busy !== 'delete' }} />
+      <Stack.Screen options={{ gestureEnabled: busy !== 'delete', headerBackVisible: SHOW_HEADER_BACK && busy !== 'delete' }} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>펫</Text>

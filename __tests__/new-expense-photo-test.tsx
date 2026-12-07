@@ -194,3 +194,48 @@ test('panel ignores a response that arrives after unmount', async () => {
   expect(onFill).not.toHaveBeenCalled();
   expect(onScanningChange).not.toHaveBeenCalled();
 });
+
+test('a failing notice save still lets the user pick a source', async () => {
+  mockHasSeen.mockResolvedValue(false);
+  mockMarkSeen.mockRejectedValue(new Error('storage full'));
+  await render(<NewExpenseScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: '사진으로 채우기' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '확인' }));
+  expect(await screen.findByRole('button', { name: '앨범에서 고르기' })).toBeTruthy();
+});
+
+test('a saved result cannot be pressed again and says so in its label', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  const saved = screen.getByLabelText('12월 5일, 스타벅스, 5,600원, 저장됨');
+  expect(saved.props.accessibilityState?.disabled ?? saved.props.disabled).toBeTruthy();
+  await fireEvent.press(saved);
+  expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+});
+
+test('cancelling a scan returns to idle, keeps inputs and ignores the late response', async () => {
+  let resolve!: (v: unknown) => void;
+  mockApi.scanExpensePhoto.mockReturnValue(new Promise((r) => (resolve = r)));
+  await render(<NewExpenseScreen />);
+  await fireEvent.changeText(screen.getByLabelText('지출 금액'), '700');
+  await pickAlbum();
+  await screen.findByText('사진을 읽고 있어요');
+  await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+  expect(screen.queryByText('사진을 읽고 있어요')).toBeNull();
+  await act(async () => resolve({ items: [item1] }));
+  expect(screen.getByLabelText('지출 금액').props.value).toBe('700');
+  expect(screen.queryByText('사진에서 가져왔어요. 맞는지 확인해 주세요')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
+});
+
+test('the source choice can be closed with cancel', async () => {
+  await render(<NewExpenseScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: '사진으로 채우기' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '취소' }));
+  expect(screen.queryByRole('button', { name: '앨범에서 고르기' })).toBeNull();
+  expect(mockPickPhoto).not.toHaveBeenCalled();
+});

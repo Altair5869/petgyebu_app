@@ -27,6 +27,8 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
   const [items, setItems] = useState<PhotoScanItem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const mounted = useRef(true);
+  // Each scan gets an id; cancelling bumps it so a late response from the older scan is ignored.
+  const scanId = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -47,16 +49,27 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
   }
 
   async function confirmNotice() {
-    await markPhotoNoticeSeen();
+    try {
+      await markPhotoNoticeSeen();
+    } catch {
+      // Could not remember it: carry on, the notice just shows again next time.
+    }
     if (mounted.current) setStep('choose');
   }
 
+  function cancelScan() {
+    scanId.current += 1;
+    setStep('idle');
+    onScanningChange(false);
+  }
+
   async function scan(source: PhotoSource) {
+    const id = ++scanId.current;
     setStep('picking');
     onScanningChange(true);
     try {
       const photo = await pickPhoto(source);
-      if (!mounted.current) return;
+      if (!mounted.current || id !== scanId.current) return;
       if (!photo) {
         setStep('idle');
         onScanningChange(false);
@@ -67,7 +80,7 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
       setStep('scanning');
       onNewScan();
       const result = await api.scanExpensePhoto(photo.base64, photo.mediaType);
-      if (!mounted.current) return;
+      if (!mounted.current || id !== scanId.current) return;
       setItems(result.items);
       if (result.items.length === 0) setMessage('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
       else if (result.items.length === 1) {
@@ -75,7 +88,7 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         onFill(result.items[0], 0, 1);
       }
     } catch (e) {
-      if (!mounted.current) return;
+      if (!mounted.current || id !== scanId.current) return;
       setItems([]);
       setMessage(photoScanErrorMessage(e));
     }
@@ -102,23 +115,32 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         <View style={styles.box}>
           <Button label="앨범에서 고르기" onPress={() => void scan('album')} />
           <Button label="사진 찍기" onPress={() => void scan('camera')} />
+          <Button label="취소" variant="secondary" onPress={() => setStep('idle')} />
         </View>
       )}
-      {step === 'scanning' && <Text style={styles.text}>사진을 읽고 있어요</Text>}
+      {step === 'scanning' && (
+        <View style={styles.box}>
+          <Text style={styles.text}>사진을 읽고 있어요</Text>
+          <Button label="취소" variant="secondary" onPress={cancelScan} />
+        </View>
+      )}
       {message && <Text style={styles.text}>{message}</Text>}
       {items.length > 1 &&
-        items.map((item, index) => (
-          <Pressable
-            key={index}
-            accessibilityRole="button"
-            accessibilityLabel={scanItemLabel(item)}
-            disabled={disabled || busy}
-            onPress={() => onFill(item, index, items.length)}
-            style={styles.row}>
-            <Text style={styles.text}>{scanItemLabel(item)}</Text>
-            {savedIndexes.has(index) && <Text style={styles.saved}>저장됨</Text>}
-          </Pressable>
-        ))}
+        items.map((item, index) => {
+          const saved = savedIndexes.has(index);
+          return (
+            <Pressable
+              key={index}
+              accessibilityRole="button"
+              accessibilityLabel={saved ? `${scanItemLabel(item)}, 저장됨` : scanItemLabel(item)}
+              disabled={disabled || busy || saved}
+              onPress={() => onFill(item, index, items.length)}
+              style={styles.row}>
+              <Text style={styles.text}>{scanItemLabel(item)}</Text>
+              {saved && <Text style={styles.saved}>저장됨</Text>}
+            </Pressable>
+          );
+        })}
     </View>
   );
 }

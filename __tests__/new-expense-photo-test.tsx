@@ -17,7 +17,23 @@ jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/community/datetime-picker', () => {
   const { createElement } = jest.requireActual('react');
   const { Text } = jest.requireActual('react-native');
-  return { __esModule: true, default: (props: { value: Date }) => createElement(Text, null, props.value.toISOString()) };
+  return {
+    __esModule: true,
+    // Pressing the stand-in picks 2026-11-30, so a test can change the date like a user would.
+    default: (props: { value: Date; onValueChange: (e: unknown, d: Date) => void }) =>
+      createElement(
+        Text,
+        {
+          testID: 'date-picker',
+          onPress: () =>
+            props.onValueChange(
+              { nativeEvent: { timestamp: 0, utcOffset: 0 } },
+              jest.requireActual('@/lib/month').seoulDayToDate('2026-11-30'),
+            ),
+        },
+        props.value.toISOString(),
+      ),
+  };
 });
 jest.mock('@/lib/photo-picker', () => ({
   PHOTO_PICKER_AVAILABLE: true,
@@ -266,5 +282,25 @@ test('picking another item replaces the hint, and saving clears it', async () =>
   await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원'));
   await fireEvent.press(screen.getByRole('button', { name: '저장' }));
   expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(DATE_HINT)).toBeNull();
+});
+
+test('changing the date by hand clears the hint', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, dateEstimated: true }] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  expect(await screen.findByText(DATE_HINT)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('date-picker'));
+  expect(screen.queryByText(DATE_HINT)).toBeNull();
+});
+
+test('starting a new scan clears the hint', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [{ ...item1, dateEstimated: true }] });
+  mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  expect(await screen.findByText(DATE_HINT)).toBeTruthy();
+  await pickAlbum();
+  await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
   expect(screen.queryByText(DATE_HINT)).toBeNull();
 });

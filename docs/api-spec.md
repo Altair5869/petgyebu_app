@@ -198,6 +198,7 @@
 - 요청: `{ "image": "<base64>", "mediaType": "image/jpeg" | "image/png" }`
   - `image`는 data URL 접두사(`data:...;base64,`) 없이 순수 base64입니다.
   - 디코딩한 이미지가 5,242,880바이트(5MB)를 넘으면 400 `INVALID_REQUEST`(`image`)입니다.
+  - 요청 본문 전체가 8MB(8,388,608바이트)를 넘으면 서버가 본문을 읽기 전에(인증 확인보다 먼저) 필드 없는 400 `INVALID_REQUEST`를 돌려줍니다. 이 상한은 모든 API에 적용됩니다.
   - `mediaType`이 없거나 `image/jpeg`·`image/png`가 아니면 400 `INVALID_REQUEST`(`mediaType`)입니다.
   - `image`가 없거나 비었거나 base64가 아니면 400 `INVALID_REQUEST`(field `image`)입니다.
 - 응답 200: `{ "items": [ { "amount": 5600, "expenseDate": "2026-12-05", "category": "CAFE" | null, "merchant": "스타벅스" | null } ] }`

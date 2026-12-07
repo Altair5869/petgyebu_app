@@ -1,11 +1,12 @@
-import { Device } from '@apps-in-toss/web-framework';
+import { Device, PermissionError } from '@apps-in-toss/web-framework';
 
 import { PHOTO_PICKER_AVAILABLE, pickPhoto } from '@/lib/photo-picker.web';
 
 jest.mock('@apps-in-toss/web-framework', () => {
   const withDialog = () =>
     Object.assign(jest.fn(), { getPermission: jest.fn(), openPermissionDialog: jest.fn() });
-  return { Device: { getPhotos: withDialog(), openCamera: withDialog() } };
+  class PermissionError extends Error {}
+  return { PermissionError, Device: { getPhotos: withDialog(), openCamera: withDialog() } };
 });
 
 const device = jest.mocked(Device);
@@ -78,4 +79,21 @@ test('allowedPermissionSkipsTheDialog', async () => {
   device.getPhotos.mockResolvedValue([]);
   await pickPhoto('album');
   expect(device.getPhotos.openPermissionDialog).not.toHaveBeenCalled();
+});
+
+test.each(['album', 'camera'] as const)('%s: permission error from the SDK reads as null', async (source) => {
+  const fn = source === 'album' ? device.getPhotos : device.openCamera;
+  jest.mocked(fn.getPermission).mockResolvedValue('notDetermined');
+  fn.mockRejectedValue(new (PermissionError as unknown as new () => Error)());
+  expect(await pickPhoto(source)).toBeNull();
+});
+
+test('albumCancelErrorReadsAsNull', async () => {
+  device.getPhotos.mockRejectedValue(Object.assign(new Error('x'), { code: 'CANCELED' }));
+  expect(await pickPhoto('album')).toBeNull();
+});
+
+test('otherAlbumErrorsPropagate', async () => {
+  device.getPhotos.mockRejectedValue(new Error('boom'));
+  await expect(pickPhoto('album')).rejects.toThrow('boom');
 });

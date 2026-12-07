@@ -1,4 +1,4 @@
-import { Device } from '@apps-in-toss/web-framework';
+import { Device, PermissionError } from '@apps-in-toss/web-framework';
 
 import type { PhotoSource, PickedPhoto } from './photo-picker';
 
@@ -28,19 +28,24 @@ async function ensurePermission(fn: typeof Device.getPhotos | typeof Device.open
   return (await fn.openPermissionDialog()) === 'allowed';
 }
 
+// A refused permission or a canceled picker both mean "no photo"; anything else is a real failure.
+function isNoPhoto(error: unknown): boolean {
+  return error instanceof PermissionError || isCanceled(error);
+}
+
 // null means the user canceled (or refused permission), which is not an error.
 export async function pickPhoto(source: PhotoSource): Promise<PickedPhoto | null> {
-  if (source === 'album') {
-    if (!(await ensurePermission(Device.getPhotos))) return null;
-    const [first] = await Device.getPhotos({ maxCount: 1, maxWidth: MAX_WIDTH, base64: true });
-    return first ? toPickedPhoto(first.dataUri) : null;
-  }
-  if (!(await ensurePermission(Device.openCamera))) return null;
+  const fn = source === 'album' ? Device.getPhotos : Device.openCamera;
   try {
+    if (!(await ensurePermission(fn))) return null;
+    if (source === 'album') {
+      const [first] = await Device.getPhotos({ maxCount: 1, maxWidth: MAX_WIDTH, base64: true });
+      return first ? toPickedPhoto(first.dataUri) : null;
+    }
     const photo = await Device.openCamera({ maxWidth: MAX_WIDTH, base64: true });
     return toPickedPhoto(photo.dataUri);
   } catch (error) {
-    if (isCanceled(error)) return null;
+    if (isNoPhoto(error)) return null;
     throw error;
   }
 }

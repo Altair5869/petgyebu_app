@@ -190,6 +190,26 @@
 
 응답 204. 없는 ID와 다른 사용자의 ID는 구분 없이 404 `EXPENSE_NOT_FOUND`입니다(조회·수정도 동일).
 
+### POST `/expenses/photo-scan`
+
+사진에서 지출 후보를 읽습니다(F-M10). 저장하지 않으며, 앱은 결과를 입력 화면에 채운 뒤 사용자가 확인하고 `POST /expenses`로 저장합니다.
+
+- 인증 필요(`Authorization: Bearer`)
+- 요청: `{ "image": "<base64>", "mediaType": "image/jpeg" | "image/png" }`
+  - `image`는 data URL 접두사(`data:...;base64,`) 없이 순수 base64입니다.
+  - 디코딩한 이미지가 5,242,880바이트(5MB)를 넘으면 400 `INVALID_REQUEST`(`image`)입니다.
+  - `mediaType`이 없거나 `image/jpeg`·`image/png`가 아니면 400 `INVALID_REQUEST`(`mediaType`)입니다.
+- 응답 200: `{ "items": [ { "amount": 5600, "expenseDate": "2026-12-05", "category": "CAFE" | null, "merchant": "스타벅스" | null } ] }`
+  - `items`는 0건 이상 최대 20건입니다. 0건이면 `items: []`입니다.
+  - 서버가 금액 1 ~ 100,000,000, 날짜 2000-01-01 ~ 오늘(서울), 메모 100자 이내, 카테고리 7종 또는 `null` 규칙으로 다시 걸러서 보냅니다. 취소·환불·입금으로 보이는 건은 빠집니다.
+  - 연도가 없는 날짜는 오늘 기준 가장 가까운 과거 날짜로 정하고, 날짜를 못 읽었으면 오늘입니다.
+- 응답 429 `PHOTO_SCAN_LIMIT_EXCEEDED`: 사용자별 하루(서울 날짜 기준) 한도 초과. 기본 30회이며 실패한 호출도 1회로 셉니다.
+- 응답 503 `PHOTO_SCAN_UNAVAILABLE`: Anthropic 장애·시간 초과·API 키 미설정·응답 해석 실패.
+- 한도 확인과 Anthropic 호출 순서: 입력 검증(400)이 한도 확인보다 먼저입니다. 검증에 실패한 요청은 Anthropic을 부르지 않고 횟수도 세지 않습니다.
+- 시간 제한: 서버는 Anthropic 호출을 20초 안에 끝내고, 앱은 이 API만 30초로 기다립니다(나머지 API는 10초).
+- 사진·base64·인식 결과·API 키는 저장하거나 로그에 남기지 않습니다. 메모리에서만 처리합니다.
+- 앱에서는 미니앱(토스 웹)에서만 "사진으로 채우기" 버튼을 보입니다. 네이티브 앱에는 버튼이 없어 이 API를 호출하지 않습니다.
+
 ## 예산 API
 
 예산은 2000-01부터 서울 기준 현재 월까지 설정·수정할 수 있습니다. 잘못 넣은 과거 예산을 고치거나 예산이 없던 과거 월에 새로 넣을 수 있고, 미래 월 예산은 저장하지 않으며 예산 삭제는 없습니다. 과거 월 예산을 바꾸면 그 달 통계의 예산·사용률·잔액만 바뀌고 홈·펫 상태·인사이트 예측은 현재 월 예산만 씁니다.
@@ -446,7 +466,9 @@ curl -X DELETE "$BASE/expenses/42" -H "Authorization: Bearer $TOKEN"
 | 409 | `BUDGET_REQUIRED` | 현재 월 예산 없이 홈 호출, 그 달 예산 없이 목표 PUT | 예산 설정 화면, 목표는 예산 입력 안내 |
 | 409 | `CATEGORY_GOALS_EXCEED_BUDGET` | 목표 합이 그 달 예산 초과 | 서버 `message`를 그대로 표시 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | JSON이 아닌 본문 | - |
+| 429 | `PHOTO_SCAN_LIMIT_EXCEEDED` | 사진 인식 하루 한도(서울 날짜 기준 30회) 초과 | "오늘은 사진 입력을 더 쓸 수 없어요. 직접 입력해 주세요" |
 | 500 | `INTERNAL_ERROR` | 서버 오류 | 재시도 안내 |
 | 503 | `SOCIAL_LOGIN_UNAVAILABLE` | 카카오·구글·Apple 장애 또는 서버 설정 누락 | 잠시 후 다시 안내 |
+| 503 | `PHOTO_SCAN_UNAVAILABLE` | 사진 인식 장애·시간 초과·키 미설정·응답 해석 실패 | "지금은 사진을 읽을 수 없어요. 직접 입력해 주세요" |
 
 “앱 처리” 열은 `docs/00`의 화면 흐름에서 정리한 권장안이며 서버 계약은 아닙니다.

@@ -9,7 +9,7 @@ import { photoScanErrorMessage, scanItemLabel } from '@/lib/photo-scan';
 import { useSession } from '@/session/session-provider';
 import { colors, fonts } from '@/theme';
 
-type Step = 'idle' | 'notice' | 'choose' | 'scanning';
+type Step = 'idle' | 'notice' | 'choose' | 'picking' | 'scanning';
 
 type Props = {
   // `total` is how many items the photo held, so the screen knows whether to stay after saving.
@@ -17,9 +17,11 @@ type Props = {
   savedIndexes: ReadonlySet<number>;
   disabled: boolean;
   onScanningChange: (scanning: boolean) => void;
+  // A new photo was picked: the previous results no longer apply.
+  onNewScan: () => void;
 };
 
-export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChange }: Props) {
+export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChange, onNewScan }: Props) {
   const { api } = useSession();
   const [step, setStep] = useState<Step>('idle');
   const [items, setItems] = useState<PhotoScanItem[]>([]);
@@ -35,10 +37,10 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
 
   if (!PHOTO_PICKER_AVAILABLE) return null;
 
-  const scanning = step === 'scanning';
+  const busy = step === 'picking' || step === 'scanning';
 
   async function start() {
-    if (scanning || disabled) return;
+    if (busy || disabled) return;
     setMessage(null);
     const seen = await hasSeenPhotoNotice();
     if (mounted.current) setStep(seen ? 'choose' : 'notice');
@@ -50,7 +52,7 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
   }
 
   async function scan(source: PhotoSource) {
-    setStep('scanning');
+    setStep('picking');
     onScanningChange(true);
     try {
       const photo = await pickPhoto(source);
@@ -60,6 +62,10 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         onScanningChange(false);
         return;
       }
+      setItems([]);
+      setMessage(null);
+      setStep('scanning');
+      onNewScan();
       const result = await api.scanExpensePhoto(photo.base64, photo.mediaType);
       if (!mounted.current) return;
       setItems(result.items);
@@ -83,7 +89,7 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         label="사진으로 채우기"
         variant="secondary"
         onPress={() => void start()}
-        disabled={disabled || scanning}
+        disabled={disabled || busy}
       />
       {step === 'notice' && (
         <View style={styles.box}>
@@ -95,10 +101,10 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
       {step === 'choose' && (
         <View style={styles.box}>
           <Button label="앨범에서 고르기" onPress={() => void scan('album')} />
-          <Button label="촬영하기" onPress={() => void scan('camera')} />
+          <Button label="사진 찍기" onPress={() => void scan('camera')} />
         </View>
       )}
-      {scanning && <Text style={styles.text}>사진을 읽고 있어요</Text>}
+      {step === 'scanning' && <Text style={styles.text}>사진을 읽고 있어요</Text>}
       {message && <Text style={styles.text}>{message}</Text>}
       {items.length > 1 &&
         items.map((item, index) => (
@@ -106,7 +112,7 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
             key={index}
             accessibilityRole="button"
             accessibilityLabel={scanItemLabel(item)}
-            disabled={disabled || scanning}
+            disabled={disabled || busy}
             onPress={() => onFill(item, index, items.length)}
             style={styles.row}>
             <Text style={styles.text}>{scanItemLabel(item)}</Text>

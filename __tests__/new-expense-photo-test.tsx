@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 
 import { ApiError } from '@/api/client';
 import NewExpenseScreen from '@/app/expenses/new';
+import { PhotoFillPanel } from '@/components/photo-fill-panel';
 
 const mockApi = { createExpense: jest.fn(), scanExpensePhoto: jest.fn() };
 const mockPickPhoto = jest.fn();
@@ -69,7 +70,7 @@ test('cancelling the notice closes it', async () => {
 test('second use goes straight to the source choice', async () => {
   await render(<NewExpenseScreen />);
   await fireEvent.press(screen.getByRole('button', { name: '사진으로 채우기' }));
-  expect(await screen.findByRole('button', { name: '촬영하기' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '사진 찍기' })).toBeTruthy();
   expect(screen.queryByText(NOTICE)).toBeNull();
 });
 
@@ -140,15 +141,56 @@ test('scanning disables the photo and save buttons, scanning once', async () => 
   await act(async () => resolve({ items: [] }));
 });
 
-test('a response after unmount is ignored', async () => {
+test('no loading text while the picker is open or after cancelling', async () => {
+  let resolve!: (v: null) => void;
+  mockPickPhoto.mockReturnValue(new Promise((r) => (resolve = r)));
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  expect(screen.queryByText('사진을 읽고 있어요')).toBeNull();
+  await act(async () => resolve(null));
+  expect(screen.queryByText('사진을 읽고 있어요')).toBeNull();
+});
+
+test('a new scan clears saved marks and the selection', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  expect(screen.getByText('저장됨')).toBeTruthy();
+  // Scenario A: a second two-item photo starts without marks.
+  await pickAlbum();
+  await screen.findByLabelText('12월 4일, 김밥천국, 12,000원');
+  expect(screen.queryByText('저장됨')).toBeNull();
+  // Scenario B: select one, then a failed scan; saving by hand goes back.
+  await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
+  mockApi.scanExpensePhoto.mockRejectedValue(new ApiError(503, 'PHOTO_SCAN_UNAVAILABLE'));
+  await pickAlbum();
+  await screen.findByText('지금은 사진을 읽을 수 없어요. 직접 입력해 주세요');
+  await fireEvent.changeText(screen.getByLabelText('지출 금액'), '900');
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+test('panel ignores a response that arrives after unmount', async () => {
   let resolve!: (v: unknown) => void;
   mockApi.scanExpensePhoto.mockReturnValue(new Promise((r) => (resolve = r)));
-  const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const view = await render(<NewExpenseScreen />);
+  const onFill = jest.fn();
+  const onScanningChange = jest.fn();
+  const view = await render(
+    <PhotoFillPanel
+      onFill={onFill}
+      onNewScan={jest.fn()}
+      onScanningChange={onScanningChange}
+      savedIndexes={new Set()}
+      disabled={false}
+    />,
+  );
   await pickAlbum();
   await screen.findByText('사진을 읽고 있어요');
+  onScanningChange.mockClear();
   await view.unmount();
   await act(async () => resolve({ items: [item1] }));
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(onFill).not.toHaveBeenCalled();
+  expect(onScanningChange).not.toHaveBeenCalled();
 });

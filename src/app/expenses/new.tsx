@@ -109,6 +109,10 @@ export default function NewExpenseScreen() {
             savedIndexes={savedIndexes}
             disabled={saving}
             onScanningChange={setScanning}
+            onNewScan={() => {
+              setSelected(null);
+              setSavedIndexes(new Set());
+            }}
           />
           <ExpenseForm
             value={draft}

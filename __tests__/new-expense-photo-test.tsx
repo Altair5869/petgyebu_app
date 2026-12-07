@@ -29,8 +29,9 @@ jest.mock('@/lib/photo-notice', () => ({
 }));
 
 const NOTICE = '사진은 지출을 읽기 위해 Anthropic(미국)으로 보내고 저장하지 않아요';
-const item1 = { amount: 5600, expenseDate: '2026-12-05', category: 'CAFE', merchant: '스타벅스' };
-const item2 = { amount: 12000, expenseDate: '2026-12-04', category: 'FOOD', merchant: '김밥천국' };
+const item1 = { amount: 5600, expenseDate: '2026-12-05', dateEstimated: false, category: 'CAFE', merchant: '스타벅스' };
+const item2 = { amount: 12000, expenseDate: '2026-12-04', dateEstimated: false, category: 'FOOD', merchant: '김밥천국' };
+const DATE_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜를 확인해 주세요';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -238,4 +239,32 @@ test('the source choice can be closed with cancel', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: '취소' }));
   expect(screen.queryByRole('button', { name: '앨범에서 고르기' })).toBeNull();
   expect(mockPickPhoto).not.toHaveBeenCalled();
+});
+
+test('an estimated date shows a check-the-date hint', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, dateEstimated: true }] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  expect(await screen.findByText(DATE_HINT)).toBeTruthy();
+});
+
+test('a date read with its year shows no hint', async () => {
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+  expect(screen.queryByText(DATE_HINT)).toBeNull();
+});
+
+test('picking another item replaces the hint, and saving clears it', async () => {
+  mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, dateEstimated: true }, item2] });
+  await render(<NewExpenseScreen />);
+  await pickAlbum();
+  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+  expect(screen.getByText(DATE_HINT)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
+  expect(screen.queryByText(DATE_HINT)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원'));
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(DATE_HINT)).toBeNull();
 });

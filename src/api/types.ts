@@ -42,6 +42,8 @@ export type NewExpense = Omit<Expense, 'id'>;
 export type PhotoScanItem = {
   amount: number;
   expenseDate: string;
+  // True when the photo had no year (inferred) or no readable date (today was used).
+  dateEstimated: boolean;
   category: ExpenseCategory | null;
   merchant: string | null;
 };

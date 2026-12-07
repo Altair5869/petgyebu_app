@@ -1,7 +1,7 @@
 import { ApiError, PHOTO_SCAN_TIMEOUT_MS, RequestTimeoutError } from '@/api/client';
 import { draftFromScanItem, photoScanErrorMessage, scanItemLabel } from '@/lib/photo-scan';
 
-const ITEM = { amount: 5600, expenseDate: '2026-12-05', category: 'CAFE' as const, merchant: '스타벅스' };
+const ITEM = { amount: 5600, expenseDate: '2026-12-05', dateEstimated: false, category: 'CAFE' as const, merchant: '스타벅스' };
 
 describe('draftFromScanItem', () => {
   test('fills every form field from the item', () => {

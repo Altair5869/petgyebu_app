@@ -201,7 +201,8 @@
   - 요청 본문 전체가 8MB(8,388,608바이트)를 넘으면 서버가 본문을 읽기 전에(인증 확인보다 먼저) 필드 없는 400 `INVALID_REQUEST`를 돌려줍니다. 이 상한은 모든 API에 적용됩니다.
   - `mediaType`이 없거나 `image/jpeg`·`image/png`가 아니면 400 `INVALID_REQUEST`(`mediaType`)입니다.
   - `image`가 없거나 비었거나 base64가 아니면 400 `INVALID_REQUEST`(field `image`)입니다.
-- 응답 200: `{ "items": [ { "amount": 5600, "expenseDate": "2026-12-05", "category": "CAFE" | null, "merchant": "스타벅스" | null } ] }`
+- 응답 200: `{ "items": [ { "amount": 5600, "expenseDate": "2026-12-05", "dateEstimated": false, "category": "CAFE" | null, "merchant": "스타벅스" | null } ] }`
+  - `dateEstimated`: 사진에 연도가 없어 오늘 기준 가장 가까운 과거 날짜로 추론했거나, 날짜를 못 읽어 오늘로 채웠으면 `true`. 앱은 날짜 아래에 확인 안내를 보인다.
   - `items`는 0건 이상 최대 20건입니다. 0건이면 `items: []`입니다.
   - 서버가 금액 1 ~ 100,000,000, 날짜 2000-01-01 ~ 오늘(서울), 메모 100자 이내, 카테고리 7종 또는 `null` 규칙으로 다시 걸러서 보냅니다. 취소·환불·입금으로 보이는 건은 빠집니다.
   - 연도가 없는 날짜는 오늘 기준 가장 가까운 과거 날짜로 정하고, 날짜를 못 읽었으면 오늘입니다.

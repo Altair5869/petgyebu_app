@@ -24,6 +24,8 @@ import { todayInSeoul } from '@/lib/month';
 import { useSession } from '@/session/session-provider';
 import { colors, contentWidth, fonts } from '@/theme';
 
+const DATE_ESTIMATED_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜를 확인해 주세요';
+
 export default function NewExpenseScreen() {
   const { api } = useSession();
   // The keyboard avoider measures itself from below the native header, so add the header back.
@@ -42,6 +44,8 @@ export default function NewExpenseScreen() {
   // Photo with several items: the one being edited and the ones already saved (the screen stays open for the rest).
   const [selected, setSelected] = useState<{ index: number; total: number } | null>(null);
   const [savedIndexes, setSavedIndexes] = useState<ReadonlySet<number>>(() => new Set());
+  // Set when the filled photo item had no year or no date; cleared once the user touches the date or the form resets.
+  const [dateEstimated, setDateEstimated] = useState(false);
   // The last attempted input and its key: a retry of the same input reuses the key so the server records it once.
   const attempt = useRef<{ input: string; key: string } | null>(null);
 
@@ -72,6 +76,7 @@ export default function NewExpenseScreen() {
         const { index } = selected;
         setSavedIndexes((prev) => new Set(prev).add(index));
         setSelected(null);
+        setDateEstimated(false);
         setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
         attempt.current = null;
         setSaving(false);
@@ -102,6 +107,7 @@ export default function NewExpenseScreen() {
           <PhotoFillPanel
             onFill={(item, index, total) => {
               setDraft(draftFromScanItem(item));
+              setDateEstimated(item.dateEstimated);
               setSelected({ index, total });
               setFieldErrors({});
               setFormError(null);
@@ -111,6 +117,7 @@ export default function NewExpenseScreen() {
             onScanningChange={setScanning}
             onNewScan={() => {
               setSelected(null);
+              setDateEstimated(false);
               setSavedIndexes(new Set());
             }}
           />
@@ -118,12 +125,14 @@ export default function NewExpenseScreen() {
             value={draft}
             onChange={(update, field) => {
               clearError(field);
+              if (field === 'expenseDate') setDateEstimated(false);
               setDraft(update);
             }}
             fieldErrors={fieldErrors}
             minDay="2000-01-01"
             allowCategoryClear
             memoFocus={lastField}
+            dateHint={dateEstimated ? DATE_ESTIMATED_HINT : null}
           />
         </ScrollView>
         <View style={styles.footer}>

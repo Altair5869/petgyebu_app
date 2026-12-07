@@ -1,4 +1,4 @@
-import { ApiError, createApiClient, REQUEST_TIMEOUT_MS, RequestTimeoutError, type TokenStore } from '@/api/client';
+import { ApiError, createApiClient, PHOTO_SCAN_TIMEOUT_MS, REQUEST_TIMEOUT_MS, RequestTimeoutError, type TokenStore } from '@/api/client';
 
 type Handler = (url: string, init: RequestInit) => Promise<Response> | Response;
 
@@ -439,6 +439,29 @@ describe('request timeout', () => {
     expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(false);
     await jest.advanceTimersByTimeAsync(1);
     await assertion;
+  });
+
+  test('scanExpensePhoto waits past 10 seconds and gives up at 30', async () => {
+    fetchMock.mockImplementationOnce(hangingFetch);
+    const { api } = setup();
+    const assertion = expect(api.scanExpensePhoto('abc', 'image/jpeg')).rejects.toBeInstanceOf(RequestTimeoutError);
+
+    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(PHOTO_SCAN_TIMEOUT_MS - REQUEST_TIMEOUT_MS - 1);
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    await assertion;
+  });
+
+  test('scanExpensePhoto posts the image and returns the items', async () => {
+    handler = () => jsonResponse(200, { items: [] });
+    const { api } = setup();
+    await expect(api.scanExpensePhoto('abc', 'image/png')).resolves.toEqual({ items: [] });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/expenses/photo-scan`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ image: 'abc', mediaType: 'image/png' });
   });
 
   test('also gives up when the headers arrive but the body never finishes', async () => {

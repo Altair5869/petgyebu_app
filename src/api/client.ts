@@ -15,6 +15,7 @@ import type {
   MonthStats,
   NewExpense,
   PetType,
+  PhotoScanResult,
   Provider,
   TokenResponse,
 } from './types';
@@ -45,6 +46,8 @@ export class RequestTimeoutError extends Error {
 }
 
 export const REQUEST_TIMEOUT_MS = 10_000;
+// Reading a photo takes the server up to 20 seconds, so this one request waits longer.
+export const PHOTO_SCAN_TIMEOUT_MS = 30_000;
 
 export type TokenStore = {
   getRefreshToken(): Promise<string | null>;
@@ -85,6 +88,7 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     body?: unknown,
     auth = true,
     extraHeaders: Record<string, string> = {},
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<Reply> {
     const headers: Record<string, string> = { ...extraHeaders };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -95,7 +99,7 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     const timedOut = new Promise<never>((_, reject) => {
       controller.signal.addEventListener('abort', () => reject(new RequestTimeoutError()));
     });
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await Promise.race([
         fetch(`${baseUrl}${path}`, {
@@ -161,11 +165,12 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     path: string,
     body?: unknown,
     extraHeaders?: Record<string, string>,
+    timeoutMs?: number,
   ): Promise<T> {
-    let res = await send(method, path, body, true, extraHeaders);
+    let res = await send(method, path, body, true, extraHeaders, timeoutMs);
     if (res.status === 401) {
       if (!(await refresh())) throw new ApiError(401, 'UNAUTHORIZED');
-      res = await send(method, path, body, true, extraHeaders);
+      res = await send(method, path, body, true, extraHeaders, timeoutMs);
     }
     if (!res.ok) throw toApiError(res);
     if (res.status === 204) return undefined as T;
@@ -219,6 +224,8 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     // The same key makes a retried save record once on the server.
     createExpense: (body: NewExpense, idempotencyKey: string) =>
       request<Expense>('POST', '/expenses', body, { 'Idempotency-Key': idempotencyKey }),
+    scanExpensePhoto: (image: string, mediaType: 'image/jpeg' | 'image/png') =>
+      request<PhotoScanResult>('POST', '/expenses/photo-scan', { image, mediaType }, undefined, PHOTO_SCAN_TIMEOUT_MS),
     getExpense: (id: number) => request<Expense>('GET', `/expenses/${id}`),
     updateExpense: (id: number, body: ExpenseUpdate) =>
       request<Expense>('PATCH', `/expenses/${id}`, body),

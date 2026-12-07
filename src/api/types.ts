@@ -39,6 +39,17 @@ export type Expense = {
 
 export type NewExpense = Omit<Expense, 'id'>;
 
+export type PhotoScanItem = {
+  amount: number;
+  expenseDate: string;
+  // True when the photo had no year (inferred) or no readable date (today was used).
+  dateEstimated: boolean;
+  category: ExpenseCategory | null;
+  merchant: string | null;
+};
+
+export type PhotoScanResult = { items: PhotoScanItem[] };
+
 // PATCH body: only the changed fields.
 export type ExpenseUpdate = Partial<NewExpense>;
 

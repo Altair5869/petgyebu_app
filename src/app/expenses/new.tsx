@@ -14,13 +14,17 @@ import {
   type ExpenseField,
   type FieldErrors,
 } from '@/components/expense-form';
+import { PhotoFillPanel } from '@/components/photo-fill-panel';
 import { useLastFieldScroll } from '@/hooks/use-last-field-scroll';
 import { SAVE_UNCONFIRMED, errorMessage } from '@/lib/error-message';
 import { parseMemo } from '@/lib/expense';
+import { draftFromScanItem } from '@/lib/photo-scan';
 import { parseAmountInput } from '@/lib/money';
 import { todayInSeoul } from '@/lib/month';
 import { useSession } from '@/session/session-provider';
 import { colors, contentWidth, fonts } from '@/theme';
+
+const DATE_ESTIMATED_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜를 확인해 주세요';
 
 export default function NewExpenseScreen() {
   const { api } = useSession();
@@ -36,6 +40,12 @@ export default function NewExpenseScreen() {
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  // Photo with several items: the one being edited and the ones already saved (the screen stays open for the rest).
+  const [selected, setSelected] = useState<{ index: number; total: number } | null>(null);
+  const [savedIndexes, setSavedIndexes] = useState<ReadonlySet<number>>(() => new Set());
+  // Set when the filled photo item had no year or no date; cleared once the user touches the date or the form resets.
+  const [dateEstimated, setDateEstimated] = useState(false);
   // The last attempted input and its key: a retry of the same input reuses the key so the server records it once.
   const attempt = useRef<{ input: string; key: string } | null>(null);
 
@@ -62,7 +72,15 @@ export default function NewExpenseScreen() {
       const input = JSON.stringify(body);
       if (attempt.current?.input !== input) attempt.current = { input, key: randomUUID() };
       await api.createExpense(body, attempt.current.key);
-      router.back();
+      if (selected && selected.total > 1) {
+        const { index } = selected;
+        setSavedIndexes((prev) => new Set(prev).add(index));
+        setSelected(null);
+        setDateEstimated(false);
+        setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
+        attempt.current = null;
+        setSaving(false);
+      } else router.back();
     } catch (e) {
       const fields = e instanceof ApiError ? e.fields : [];
       const known = fields.filter((f) => (EXPENSE_FIELDS as string[]).includes(f.field));
@@ -86,21 +104,40 @@ export default function NewExpenseScreen() {
           contentContainerStyle={styles.form}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled">
+          <PhotoFillPanel
+            onFill={(item, index, total) => {
+              setDraft(draftFromScanItem(item));
+              setDateEstimated(item.dateEstimated);
+              setSelected({ index, total });
+              setFieldErrors({});
+              setFormError(null);
+            }}
+            savedIndexes={savedIndexes}
+            disabled={saving}
+            onScanningChange={setScanning}
+            onNewScan={() => {
+              setSelected(null);
+              setDateEstimated(false);
+              setSavedIndexes(new Set());
+            }}
+          />
           <ExpenseForm
             value={draft}
             onChange={(update, field) => {
               clearError(field);
+              if (field === 'expenseDate') setDateEstimated(false);
               setDraft(update);
             }}
             fieldErrors={fieldErrors}
             minDay="2000-01-01"
             allowCategoryClear
             memoFocus={lastField}
+            dateHint={dateEstimated ? DATE_ESTIMATED_HINT : null}
           />
         </ScrollView>
         <View style={styles.footer}>
           {formError && <Text style={styles.error}>{formError}</Text>}
-          <Button label="저장" onPress={() => void save()} disabled={!amount.ok || !memo.ok} loading={saving} />
+          <Button label="저장" onPress={() => void save()} disabled={!amount.ok || !memo.ok || scanning} loading={saving} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

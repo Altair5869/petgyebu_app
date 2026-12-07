@@ -29,11 +29,13 @@ type Props = {
   minDay: string;
   allowCategoryClear: boolean;
   memoFocus?: { onFocus: () => void; onBlur: () => void };
+  // A note under the date, e.g. when a photo gave no year and the date was estimated.
+  dateHint?: string | null;
 };
 
 const AMOUNT_FONT_SIZE = 32;
 
-export function ExpenseForm({ value, onChange, fieldErrors, minDay, allowCategoryClear, memoFocus }: Props) {
+export function ExpenseForm({ value, onChange, fieldErrors, minDay, allowCategoryClear, memoFocus, dateHint }: Props) {
   const { amountText, day, category, memoText } = value;
   const amount = parseAmountInput(amountText, '금액을 입력해 주세요');
   const memo = parseMemo(memoText);
@@ -71,6 +73,7 @@ export function ExpenseForm({ value, onChange, fieldErrors, minDay, allowCategor
           maxDay={todayInSeoul()}
           onChange={(selected) => onChange((d) => ({ ...d, day: selected }), 'expenseDate')}
         />
+        {dateHint && <Text style={styles.notice}>{dateHint}</Text>}
         {fieldErrors.expenseDate && <Text style={styles.error}>{fieldErrors.expenseDate}</Text>}
       </View>
 
@@ -159,4 +162,5 @@ const styles = StyleSheet.create({
   },
   hint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
   error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.danger },
+  notice: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.primary },
 });

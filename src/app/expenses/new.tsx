@@ -130,6 +130,7 @@ export default function NewExpenseScreen() {
   }
 
   function toggleRow(index: number) {
+    setFormError(null);
     setRows((current) => current.map((row, i) => (i === index ? { ...row, checked: !row.checked } : row)));
     if (index === editingIndex) {
       setEditingIndex(null);
@@ -139,6 +140,7 @@ export default function NewExpenseScreen() {
 
   function applyEdit() {
     if (editingIndex === null) return;
+    setFormError(null);
     const updated = rowWithDraft(rows[editingIndex], draft);
     if (!updated) return;
     setRows((current) => current.map((row, i) => (i === editingIndex ? updated : row)));
@@ -168,7 +170,9 @@ export default function NewExpenseScreen() {
       closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
     } catch (e) {
       if (!mounted.current) return;
-      setFormError(batchErrorMessage(e));
+      // 서버의 expenses[n]은 체크된 행 기준이므로 화면의 행 번호로 되돌린다.
+      const checkedRows = rows.flatMap((row, i) => (row.checked ? [i] : []));
+      setFormError(batchErrorMessage(e, checkedRows));
       setSaving(false);
     }
   }
@@ -203,7 +207,7 @@ export default function NewExpenseScreen() {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled">
           <PhotoFillPanel
-            onFill={(item, index, total) => {
+            onFill={(item) => {
               setDraft(draftFromScanItem(item));
               setDateEstimated(item.dateEstimated);
               setSavedMessage(null);
@@ -225,16 +229,17 @@ export default function NewExpenseScreen() {
               setRows([]);
               if (editingIndex !== null) resetDraft();
               setEditingIndex(null);
-              batchAttempt.current = null;
+              // batchAttempt는 일부러 유지한다: 같은 본문일 때만 키를 재사용하므로 안전하고, 타임아웃 뒤 재스캔해도 중복 저장을 막는다.
               setDateEstimated(false);
               setSavedMessage(null);
+              setFormError(null);
             }}
           />
           {listing && (
             <PhotoBatchList
               rows={rows}
               editingIndex={editingIndex}
-              disabled={saving || finishing}
+              disabled={saving || finishing || scanning}
               saving={saving}
               onToggle={toggleRow}
               onEdit={startEdit}
@@ -243,22 +248,22 @@ export default function NewExpenseScreen() {
           )}
           {showForm && (
             <View onLayout={(e) => scrollToForm(e.nativeEvent.layout.y)}>
-          <ExpenseForm
-            value={draft}
-            onChange={(update, field) => {
-              // Everything is saved and the screen is about to close: edits would be lost anyway.
-              if (finishing) return;
-              clearError(field);
-              setSavedMessage(null);
-              if (field === 'expenseDate') setDateEstimated(false);
-              setDraft(update);
-            }}
-            fieldErrors={fieldErrors}
-            minDay="2000-01-01"
-            allowCategoryClear
-            memoFocus={lastField}
-            dateHint={dateEstimated ? DATE_ESTIMATED_HINT : null}
-          />
+            <ExpenseForm
+              value={draft}
+              onChange={(update, field) => {
+                // Everything is saved and the screen is about to close: edits would be lost anyway.
+                if (finishing) return;
+                clearError(field);
+                setSavedMessage(null);
+                if (field === 'expenseDate') setDateEstimated(false);
+                setDraft(update);
+              }}
+              fieldErrors={fieldErrors}
+              minDay="2000-01-01"
+              allowCategoryClear
+              memoFocus={lastField}
+              dateHint={dateEstimated ? DATE_ESTIMATED_HINT : null}
+            />
             </View>
           )}
         </ScrollView>

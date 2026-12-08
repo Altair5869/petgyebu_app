@@ -47,16 +47,21 @@ export function batchSavedMessage(saved: { expenseDate: string }[], today: strin
   return `${message}. 이번 달이 아닌 ${elsewhere}건은 월별 통계에서 볼 수 있어요`;
 }
 
-export function batchErrorMessage(e: unknown): string {
+// checkedRows: 저장 본문의 n번째 항목이 화면의 몇 번째 행인지(0부터). 없으면 본문 순서를 그대로 쓴다.
+export function batchErrorMessage(e: unknown, checkedRows?: number[]): string {
   if (e instanceof ApiError && e.status === 400 && e.code === 'INVALID_REQUEST') {
     for (const { field } of e.fields) {
       const match = /^expenses\[(\d+)\]/.exec(field);
-      if (match) return `${Number(match[1]) + 1}번째 지출의 값을 확인해 주세요`;
+      if (match) {
+        const bodyIndex = Number(match[1]);
+        return `${(checkedRows?.[bodyIndex] ?? bodyIndex) + 1}번째 지출의 값을 확인해 주세요`;
+      }
     }
   }
   return errorMessage(e, SAVE_UNCONFIRMED);
 }
 
 export function rowLabel(row: BatchRow): string {
-  return `${scanItemLabel(row.item)}, ${CATEGORY_LABELS[row.item.category ?? 'OTHER']}`;
+  const label = `${scanItemLabel(row.item)}, ${CATEGORY_LABELS[row.item.category ?? 'OTHER']}`;
+  return row.item.dateEstimated ? `${label}, 날짜 추정` : label;
 }

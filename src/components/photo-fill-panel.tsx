@@ -13,7 +13,7 @@ type Step = 'idle' | 'notice' | 'choose' | 'picking' | 'scanning';
 
 type Props = {
   // The photo held exactly one item: it goes straight into the form.
-  onFill: (item: PhotoScanItem, index: number, total: number) => void;
+  onFill: (item: PhotoScanItem) => void;
   // The photo held several items: the screen lists them for one batch save.
   onResults: (items: PhotoScanItem[]) => void;
   disabled: boolean;
@@ -83,7 +83,7 @@ export function PhotoFillPanel({ onFill, onResults, disabled, onScanningChange, 
       if (result.items.length === 0) setMessage('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
       else if (result.items.length === 1) {
         setMessage('사진에서 가져왔어요. 맞는지 확인해 주세요');
-        onFill(result.items[0], 0, 1);
+        onFill(result.items[0]);
       } else onResults(result.items);
     } catch (e) {
       if (!mounted.current || id !== scanId.current) return;

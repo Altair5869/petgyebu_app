@@ -35,6 +35,12 @@ async function setup(over: Partial<React.ComponentProps<typeof PhotoBatchList>> 
 }
 
 describe('PhotoBatchList', () => {
+  it('says the date is estimated in both labels', async () => {
+    await setup();
+    expect(screen.getByRole('checkbox', { name: '12월 5일, CU, 5,000원, 기타, 날짜 추정' })).toBeTruthy();
+    expect(screen.getByLabelText('12월 5일, CU, 5,000원, 기타, 날짜 추정 고치기')).toBeTruthy();
+  });
+
   it('calls onToggle and onEdit with the row index', async () => {
     const props = await setup();
     await fireEvent.press(screen.getByRole('checkbox', { name: rowLabel(rows[1]) }));

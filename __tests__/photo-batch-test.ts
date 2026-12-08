@@ -76,7 +76,13 @@ test('batchErrorMessage names the failing item and falls back otherwise', () => 
   expect(batchErrorMessage(new ApiError(409, 'MONTHLY_EXPENSE_LIMIT_EXCEEDED'))).toBe('한 달에 기록할 수 있는 지출은 1,000건까지예요.');
 });
 
+test('batchErrorMessage maps the body index to the on-screen row number', () => {
+  const bad = new ApiError(400, 'INVALID_REQUEST', [{ field: 'expenses[0].amount', message: 'x' }]);
+  expect(batchErrorMessage(bad, [1, 2])).toBe('2번째 지출의 값을 확인해 주세요');
+});
+
 test('rowLabel adds the category label, other when none', () => {
-  expect(rowLabel({ item: item(), checked: true })).toBe('12월 5일, GS25, 3,200원, 기타');
-  expect(rowLabel({ item: item({ category: 'CAFE' }), checked: true })).toBe('12월 5일, GS25, 3,200원, 카페');
+  expect(rowLabel({ item: item({ dateEstimated: false }), checked: true })).toBe('12월 5일, GS25, 3,200원, 기타');
+  expect(rowLabel({ item: item({ category: 'CAFE', dateEstimated: false }), checked: true })).toBe('12월 5일, GS25, 3,200원, 카페');
+  expect(rowLabel({ item: item(), checked: true })).toBe('12월 5일, GS25, 3,200원, 기타, 날짜 추정');
 });

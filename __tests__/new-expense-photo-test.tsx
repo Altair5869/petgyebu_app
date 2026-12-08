@@ -236,7 +236,7 @@ test('editing an estimated row shows the hint, and applying clears it', async ()
   await pickAlbum();
   await screen.findAllByRole('checkbox');
   expect(screen.queryByText(DATE_HINT)).toBeNull();
-  await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원, 카페 고치기'));
+  await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원, 카페, 날짜 추정 고치기'));
   expect(screen.getByText(DATE_HINT)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
   expect(screen.queryByText(DATE_HINT)).toBeNull();
@@ -463,6 +463,42 @@ describe('several results as a checklist', () => {
     await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
     await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
     expect(mockApi.createExpenses.mock.calls[2][1]).not.toBe(mockApi.createExpenses.mock.calls[0][1]);
+  });
+
+  test('a rescan after a timeout keeps the key for the same items', async () => {
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await listed();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    await screen.findByText(/저장됐는지 확인하지 못했어요/);
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses).toHaveBeenCalledTimes(2);
+    expect(mockApi.createExpenses.mock.calls[1][1]).toBe(mockApi.createExpenses.mock.calls[0][1]);
+  });
+
+  test('the batch save button is disabled while a scan is in flight', async () => {
+    await listed();
+    mockPickPhoto.mockReturnValue(new Promise(() => {}));
+    await pickAlbum();
+    expect(screen.getByRole('button', { name: '선택한 3건 저장' })).toBeDisabled();
+  });
+
+  test('a server error names the on-screen row even with an unchecked first row', async () => {
+    await listed();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    mockApi.createExpenses.mockRejectedValueOnce(new ApiError(400, 'INVALID_REQUEST', [{ field: 'expenses[0].amount', message: 'x' }]));
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 2건 저장' }));
+    expect(await screen.findByText('2번째 지출의 값을 확인해 주세요')).toBeTruthy();
+  });
+
+  test('toggling a row clears the save error', async () => {
+    await listed();
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    await screen.findByText(/저장됐는지 확인하지 못했어요/);
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    expect(screen.queryByText(/저장됐는지 확인하지 못했어요/)).toBeNull();
   });
 
   describe('on success', () => {

@@ -1,0 +1,56 @@
+# 지출 2건 기록 → 월별 통계에서 선택 → 두 줄 체크 → 2건 삭제 → 확인. 준비: first-login 직후(예산 300,000원, 지출 0건).
+appId: com.altair.petgyebu
+env:
+  APP_URL: ${APP_URL || 'http://127.0.0.1:8081'}
+---
+- runFlow: ../subflows/open-app.yaml
+- extendedWaitUntil: { visible: "고양이, 안정", timeout: 120000 }
+
+# 지출 두 건. ASCII text: Maestro on Android drops focus while typing Hangul.
+- tapOn: "지출 기록하기"
+- extendedWaitUntil: { visible: "금액을 입력해 주세요", timeout: 20000 }
+- tapOn: "지출 금액"
+- inputText: "1000"
+- runFlow:
+    file: ../subflows/tap-category.yaml
+    env:
+      CATEGORY: "카페"
+- tapOn: "선택"
+- inputText: "bulka"
+- runFlow: ../subflows/tap-save.yaml
+- extendedWaitUntil: { visible: "299,000원 남았어요", timeout: 20000 }
+
+- tapOn: "지출 기록하기"
+- extendedWaitUntil: { visible: "금액을 입력해 주세요", timeout: 20000 }
+- tapOn: "지출 금액"
+- inputText: "2000"
+- runFlow:
+    file: ../subflows/tap-category.yaml
+    env:
+      CATEGORY: "카페"
+- tapOn: "선택"
+- inputText: "bulkb"
+- runFlow: ../subflows/tap-save.yaml
+- extendedWaitUntil: { visible: "297,000원 남았어요", timeout: 20000 }
+
+# 월별 통계 → 선택 모드 → 두 줄 체크
+- tapOn: "월별 통계"
+- extendedWaitUntil: { visible: "총 지출", timeout: 20000 }
+- scrollUntilVisible: { element: "선택", direction: DOWN, centerElement: true }
+- tapOn: "선택"
+- extendedWaitUntil: { visible: "전체 선택", timeout: 10000 }
+- tapOn: "bulka, .*월 .*일 · 카페, 1,000원"
+- tapOn: "bulkb, .*월 .*일 · 카페, 2,000원"
+- assertVisible: "2건 삭제"
+
+# 삭제 → 확인창 → 완료
+- tapOn: "2건 삭제"
+- extendedWaitUntil: { visible: "2건을 삭제할까요?", timeout: 10000 }
+- tapOn: { text: "삭제", index: 0 }
+- extendedWaitUntil: { visible: "2건을 삭제했어요", timeout: 20000 }
+- extendedWaitUntil: { visible: "0건", timeout: 20000 }
+- scrollUntilVisible: { element: "이 달에는 기록한 지출이 없어요", direction: DOWN, centerElement: true }
+- assertNotVisible: "bulka, .*월 .*일 · 카페, 1,000원"
+- assertNotVisible: "bulkb, .*월 .*일 · 카페, 2,000원"
+- tapOn: "뒤로|Navigate up"
+- extendedWaitUntil: { visible: "300,000원 남았어요", timeout: 20000 }

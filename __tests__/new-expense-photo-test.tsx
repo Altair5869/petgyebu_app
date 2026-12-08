@@ -13,7 +13,7 @@ const mockMarkSeen = jest.fn();
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => `k${++mockKeyCount}` }));
 jest.mock('@/session/session-provider', () => ({ useSession: () => ({ api: mockApi }) }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn(), replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() } }));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/community/datetime-picker', () => {
   const { createElement } = jest.requireActual('react');
@@ -540,7 +540,7 @@ describe('records in another month', () => {
     await act(async () => jest.advanceTimersByTime(5000));
     expect(router.back).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: '11월 기록 보기' }));
-    expect(router.replace).toHaveBeenCalledWith({ pathname: '/expenses', params: { month: '2026-11' } });
+    expect(router.dismissTo).toHaveBeenCalledWith({ pathname: '/expenses', params: { month: '2026-11' } });
   });
 
   test('a batch with other months shows a button per month, latest first, and 홈으로 goes back', async () => {
@@ -557,7 +557,8 @@ describe('records in another month', () => {
     const buttons = screen.getAllByRole('button', { name: /기록 보기$/ }).map((b) => b.props.accessibilityLabel);
     expect(buttons).toEqual(['11월 기록 보기', '2025년 12월 기록 보기']);
     await fireEvent.press(screen.getByRole('button', { name: '홈으로' }));
-    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
+    expect(router.back).not.toHaveBeenCalled();
   });
 
   test('everything in this month still closes by itself', async () => {

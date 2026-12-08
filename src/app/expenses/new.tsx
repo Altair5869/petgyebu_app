@@ -287,11 +287,12 @@ export default function NewExpenseScreen() {
                 <Button
                   key={month}
                   label={monthRecordLabel(month, todayInSeoul())}
-                  // Replace this screen so going back from the records lands on home.
-                  onPress={() => router.replace({ pathname: '/expenses', params: { month } })}
+                  // This screen may sit on home or on the monthly records: dismissTo reuses the records screen if it is
+                  // below (switching its month) or replaces this one, so going back always lands on home.
+                  onPress={() => router.dismissTo({ pathname: '/expenses', params: { month } })}
                 />
               ))}
-              <Button label="홈으로" variant="secondary" onPress={() => router.back()} />
+              <Button label="홈으로" variant="secondary" onPress={() => router.dismissTo('/')} />
             </>
           ) : editing ? (
             <>

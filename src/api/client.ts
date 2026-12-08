@@ -234,6 +234,8 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     updateExpense: (id: number, body: ExpenseUpdate) =>
       request<Expense>('PATCH', `/expenses/${id}`, body),
     deleteExpense: (id: number) => request<void>('DELETE', `/expenses/${id}`),
+    deleteExpenses: (ids: number[]) =>
+      request<{ deletedCount: number }>('POST', '/expenses/batch-delete', { ids }),
     getMonthStats: (month: string) => request<MonthStats>('GET', `/months/${month}/stats`),
     getDailyTotals: (month: string) => request<DailyTotals>('GET', `/months/${month}/daily-totals`),
     getInsights: () => request<Insights>('GET', '/insights'),

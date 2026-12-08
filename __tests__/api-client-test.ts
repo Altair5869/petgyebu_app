@@ -810,3 +810,15 @@ test('createExpenses posts the list to /expenses/batch with the key and returns 
   await expect(api.createExpenses(body, 'k9')).resolves.toEqual(saved);
   expect(seen).toEqual({ url: `${BASE}/expenses/batch`, method: 'POST', body: { expenses: body }, key: 'k9' });
 });
+
+test('deleteExpenses posts the ids to /expenses/batch-delete and returns the count', async () => {
+  let seen: { url: string; method?: string; body?: unknown } = { url: '' };
+  handler = (url, init) => {
+    seen = { url, method: init.method, body: JSON.parse(init.body as string) };
+    return jsonResponse(200, { deletedCount: 2 });
+  };
+  const { api } = setup();
+
+  await expect(api.deleteExpenses([1, 2])).resolves.toEqual({ deletedCount: 2 });
+  expect(seen).toEqual({ url: `${BASE}/expenses/batch-delete`, method: 'POST', body: { ids: [1, 2] } });
+});

@@ -1,4 +1,6 @@
 import {
+  monthRecordLabel,
+  otherMonths,
   canGoToNextMonth,
   canGoToPreviousMonth,
   currentMonth,
@@ -114,5 +116,28 @@ describe('parseMonthParam', () => {
     expect(parseMonthParam('2099-01')).toBeNull();
     expect(parseMonthParam(nextMonth(currentMonth()))).toBeNull();
     expect(parseMonthParam(undefined)).toBeNull();
+  });
+});
+
+describe('otherMonths', () => {
+  test('lists months other than this one, latest first, without repeats', () => {
+    expect(otherMonths(['2026-12-05', '2026-11-30', '2026-11-02', '2025-12-31'], '2026-12-08')).toEqual([
+      '2026-11',
+      '2025-12',
+    ]);
+  });
+
+  test('is empty when everything is in this month', () => {
+    expect(otherMonths(['2026-12-01', '2026-12-08'], '2026-12-08')).toEqual([]);
+  });
+});
+
+describe('monthRecordLabel', () => {
+  test('same year shows the month only', () => {
+    expect(monthRecordLabel('2026-11', '2026-12-08')).toBe('11월 기록 보기');
+  });
+
+  test('another year shows the year too', () => {
+    expect(monthRecordLabel('2025-12', '2026-12-08')).toBe('2025년 12월 기록 보기');
   });
 });

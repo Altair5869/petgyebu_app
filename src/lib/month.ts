@@ -71,3 +71,15 @@ export function fullDayLabel(day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   return `${year}년 ${month}월 ${date}일`;
 }
+
+// Months (YYYY-MM) of the given days other than today's month, latest first, without repeats.
+export function otherMonths(days: string[], today: string): string[] {
+  const thisMonth = today.slice(0, 7);
+  return [...new Set(days.map((day) => day.slice(0, 7)))].filter((m) => m !== thisMonth).sort().reverse();
+}
+
+// '11월 기록 보기', or '2025년 12월 기록 보기' when the year differs from today's.
+export function monthRecordLabel(month: string, today: string): string {
+  const name = month.slice(0, 4) === today.slice(0, 4) ? monthName(month) : monthTitle(month);
+  return `${name} 기록 보기`;
+}

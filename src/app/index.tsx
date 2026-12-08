@@ -9,7 +9,7 @@ import { BudgetGauge } from '@/components/budget-gauge';
 import { InteractivePet } from '@/components/interactive-pet';
 import { CONNECTION_ERROR } from '@/lib/error-message';
 import { describeBalance, formatUsagePercent, formatWon } from '@/lib/money';
-import { monthTitle } from '@/lib/month';
+import { canGoToPreviousMonth, monthName, monthTitle, previousMonth } from '@/lib/month';
 import { PET_LABELS, PET_STATE_COPY } from '@/lib/pet';
 import { useSession } from '@/session/session-provider';
 import { colors as COLORS, fonts } from '@/theme';
@@ -106,7 +106,25 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView testID="home-scroll" contentContainerStyle={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.month}>{monthTitle(home.month)}</Text>
+          {/* Home stays on this month (the pet shows only this month); past months open in the monthly records. */}
+          <View style={styles.monthNav}>
+            {canGoToPreviousMonth(home.month) && (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`${monthName(previousMonth(home.month))} 기록 보기`}
+                onPress={() => router.push({ pathname: '/expenses', params: { month: previousMonth(home.month) } })}
+                style={({ pressed }) => [styles.monthArrow, pressed && styles.pressed]}>
+                <Text style={styles.monthArrowLabel}>‹</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`${monthTitle(home.month)} 기록 보기`}
+              onPress={() => router.push({ pathname: '/expenses', params: { month: home.month } })}
+              style={({ pressed }) => [styles.monthTarget, pressed && styles.pressed]}>
+              <Text style={styles.month}>{monthTitle(home.month)}</Text>
+            </Pressable>
+          </View>
           <Pressable accessibilityRole="link" accessibilityLabel="설정" onPress={() => router.push('/settings')}
             style={({ pressed }) => [styles.settingsTarget, pressed && styles.pressed]}>
             <Text style={styles.settingsLink}>설정</Text>
@@ -168,6 +186,10 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24, gap: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 16 },
   settingsTarget: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  monthNav: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  monthArrow: { minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginLeft: -12 },
+  monthArrowLabel: { fontSize: 28, lineHeight: 32, fontFamily: fonts.bold, color: COLORS.primary },
+  monthTarget: { minHeight: 48, justifyContent: 'center', flexShrink: 1 },
   settingsLink: { fontFamily: fonts.regular, fontSize: 15, color: COLORS.primary },
   month: { flexShrink: 1, fontSize: 20, fontFamily: fonts.bold, color: COLORS.text },
   petSection: { alignItems: 'center', paddingTop: 16, paddingBottom: 8, gap: 8 },

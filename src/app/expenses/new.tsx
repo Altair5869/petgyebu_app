@@ -22,7 +22,7 @@ import { parseMemo } from '@/lib/expense';
 import { batchBody, batchErrorMessage, batchRowsFrom, batchSavedMessage, rowWithDraft, type BatchRow } from '@/lib/photo-batch';
 import { draftFromScanItem, savedNotice } from '@/lib/photo-scan';
 import { parseAmountInput } from '@/lib/money';
-import { todayInSeoul } from '@/lib/month';
+import { monthRecordLabel, otherMonths, todayInSeoul } from '@/lib/month';
 import { useSession } from '@/session/session-provider';
 import { colors, contentWidth, fonts } from '@/theme';
 
@@ -56,6 +56,8 @@ export default function NewExpenseScreen() {
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   // The photo's items are all saved: the message is showing and the screen closes shortly.
   const [finishing, setFinishing] = useState(false);
+  // Saved photo expenses that landed outside this month: the screen stays open with a button per month.
+  const [recordMonths, setRecordMonths] = useState<string[]>([]);
   // The last attempted input and its key: a retry of the same input reuses the key so the server records it once.
   const attempt = useRef<{ input: string; key: string } | null>(null);
   // Same idea for the batch: the body's JSON stands for "the same checked rows and values".
@@ -102,9 +104,7 @@ export default function NewExpenseScreen() {
       if (!mounted.current) return;
       setSavedMessage(savedNotice(body.expenseDate, todayInSeoul()));
       setDateEstimated(false);
-      setFinishing(true);
-      setSaving(false);
-      closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
+      finish([body.expenseDate]);
     } catch (e) {
       const fields = e instanceof ApiError ? e.fields : [];
       const known = fields.filter((f) => (EXPENSE_FIELDS as string[]).includes(f.field));
@@ -153,6 +153,16 @@ export default function NewExpenseScreen() {
     resetDraft();
   }
 
+  // After a photo save: close by itself when everything is in this month; otherwise stay with record buttons,
+  // since a 1.5-second window is too short to reach for a button.
+  function finish(savedDays: string[]) {
+    setFinishing(true);
+    setSaving(false);
+    const months = otherMonths(savedDays, todayInSeoul());
+    if (months.length > 0) setRecordMonths(months);
+    else closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
+  }
+
   async function saveBatch() {
     if (saving || finishing || editingIndex !== null) return;
     const body = batchBody(rows);
@@ -165,9 +175,7 @@ export default function NewExpenseScreen() {
       const saved = await api.createExpenses(body, batchAttempt.current.key);
       if (!mounted.current) return;
       setSavedMessage(batchSavedMessage(saved, todayInSeoul()));
-      setFinishing(true);
-      setSaving(false);
-      closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
+      finish(saved.map((expense) => expense.expenseDate));
     } catch (e) {
       if (!mounted.current) return;
       // 서버의 expenses[n]은 체크된 행 기준이므로 화면의 행 번호로 되돌린다.
@@ -273,7 +281,20 @@ export default function NewExpenseScreen() {
             {savedMessage ?? ''}
           </Text>
           {formError && <Text style={styles.error}>{formError}</Text>}
-          {editing ? (
+          {recordMonths.length > 0 ? (
+            <>
+              {recordMonths.map((month) => (
+                <Button
+                  key={month}
+                  label={monthRecordLabel(month, todayInSeoul())}
+                  // This screen may sit on home or on the monthly records: dismissTo reuses the records screen if it is
+                  // below (switching its month) or replaces this one, so going back always lands on home.
+                  onPress={() => router.dismissTo({ pathname: '/expenses', params: { month } })}
+                />
+              ))}
+              <Button label="홈으로" variant="secondary" onPress={() => router.dismissTo('/')} />
+            </>
+          ) : editing ? (
             <>
               <Button label="목록에 반영" onPress={applyEdit} disabled={!editValid || finishing} />
               <Button label="취소" variant="secondary" onPress={cancelEdit} disabled={finishing} />

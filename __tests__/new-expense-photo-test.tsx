@@ -13,7 +13,7 @@ const mockMarkSeen = jest.fn();
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => `k${++mockKeyCount}` }));
 jest.mock('@/session/session-provider', () => ({ useSession: () => ({ api: mockApi }) }));
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() } }));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@expo/ui/community/datetime-picker', () => {
   const { createElement } = jest.requireActual('react');
@@ -268,14 +268,11 @@ describe('after saving a photo item', () => {
   afterEach(() => jest.useRealTimers());
 
   test('one result: says where it was saved, then goes back', async () => {
-    mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, expenseDate: '2026-11-30' }] });
     await render(<NewExpenseScreen />);
     await pickAlbum();
     await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
     await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(
-      screen.getByText('11월 30일 지출로 저장했어요. 이번 달이 아니라 홈에는 보이지 않아요. 월별 통계에서 볼 수 있어요'),
-    ).toBeTruthy();
+    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
     expect(router.back).not.toHaveBeenCalled();
     await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
     expect(router.back).toHaveBeenCalledTimes(1);
@@ -524,5 +521,53 @@ describe('several results as a checklist', () => {
       await act(async () => jest.advanceTimersByTime(1500));
       expect(router.back).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('records in another month', () => {
+  beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-08T03:00:00Z') }));
+  afterEach(() => jest.useRealTimers());
+
+  test('one result saved to another month stays open with a records button instead of closing', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, expenseDate: '2026-11-30' }] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(
+      screen.getByText('11월 30일 지출로 저장했어요. 이번 달이 아니라 홈에는 보이지 않아요. 월별 통계에서 볼 수 있어요'),
+    ).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(router.back).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: '11월 기록 보기' }));
+    expect(router.dismissTo).toHaveBeenCalledWith({ pathname: '/expenses', params: { month: '2026-11' } });
+  });
+
+  test('a batch with other months shows a button per month, latest first, and 홈으로 goes back', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+    mockApi.createExpenses.mockResolvedValue([
+      { id: 1, amount: 5600, expenseDate: '2026-11-05', category: 'CAFE', memo: null },
+      { id: 2, amount: 12000, expenseDate: '2025-12-04', category: 'FOOD', memo: null },
+    ]);
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await fireEvent.press(await screen.findByRole('button', { name: '선택한 2건 저장' }));
+    await act(async () => jest.advanceTimersByTime(5000));
+    expect(router.back).not.toHaveBeenCalled();
+    const buttons = screen.getAllByRole('button', { name: /기록 보기$/ }).map((b) => b.props.accessibilityLabel);
+    expect(buttons).toEqual(['11월 기록 보기', '2025년 12월 기록 보기']);
+    await fireEvent.press(screen.getByRole('button', { name: '홈으로' }));
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  test('everything in this month still closes by itself', async () => {
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.queryByRole('button', { name: /기록 보기$/ })).toBeNull();
+    await act(async () => jest.advanceTimersByTime(1500));
+    expect(router.back).toHaveBeenCalledTimes(1);
   });
 });

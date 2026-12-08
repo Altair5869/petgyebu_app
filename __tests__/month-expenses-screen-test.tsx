@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
+import { RequestTimeoutError } from '@/api/client';
 import MonthStatsScreen from '@/app/expenses';
 import { currentMonth, formatDay, monthTitle, previousMonth, todayInSeoul } from '@/lib/month';
 
@@ -681,7 +682,7 @@ describe('bulk delete', () => {
     screen.getByRole('button', { name: '1건 삭제' });
   });
 
-  test('a delete answered after the month changed neither reloads the old month nor reports success', async () => {
+  test('a delete answered after the month changed reloads the current month but reports no success', async () => {
     mockConfirm.mockResolvedValue(true);
     let resolveDelete: (v: { deletedCount: number }) => void = () => {};
     mockApi.deleteExpenses.mockReturnValue(new Promise((r) => (resolveDelete = r)));
@@ -693,12 +694,87 @@ describe('bulk delete', () => {
     await fireEvent.press(screen.getByRole('button', { name: '이전 달' }));
     await screen.findByText(monthTitle(prev));
     await screen.findByText('26,000원');
+    const statsBefore = mockApi.getMonthStats.mock.calls.length;
 
     await act(async () => resolveDelete({ deletedCount: 1 }));
 
     expect(screen.queryByText('1건을 삭제했어요')).toBeNull();
+    await waitFor(() => expect(mockApi.getMonthStats.mock.calls.length).toBeGreaterThan(statsBefore));
+    // Only the new month is reloaded; the old month is never requested again.
+    expect(mockApi.getMonthStats.mock.calls.slice(statsBefore).every(([m]) => m === prev)).toBe(true);
     expect(mockApi.getMonthStats).toHaveBeenLastCalledWith(prev);
     screen.getByText('26,000원');
+  });
+
+  test('a delete answered after switching to the calendar tab still reloads the list and stats', async () => {
+    mockConfirm.mockResolvedValue(true);
+    let resolveDelete: (v: { deletedCount: number }) => void = () => {};
+    mockApi.deleteExpenses.mockReturnValue(new Promise((r) => (resolveDelete = r)));
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+    await waitFor(() => expect(mockApi.deleteExpenses).toHaveBeenCalled());
+    await fireEvent.press(screen.getByRole('tab', { name: '달력' }));
+    await screen.findByText(formatDay(todayInSeoul()));
+    const before = { stats: mockApi.getMonthStats.mock.calls.length, list: mockApi.getMonthExpenses.mock.calls.length };
+
+    await act(async () => resolveDelete({ deletedCount: 1 }));
+
+    await waitFor(() => {
+      expect(mockApi.getMonthStats.mock.calls.length).toBeGreaterThan(before.stats);
+      expect(mockApi.getMonthExpenses.mock.calls.length).toBeGreaterThan(before.list);
+    });
+    expect(screen.queryByText('1건을 삭제했어요')).toBeNull();
+    // The list-tab call (no date) was reloaded.
+    expect(mockApi.getMonthExpenses.mock.calls.slice(before.list).some(([, , , d]) => d === undefined)).toBe(true);
+  });
+
+  test('a timed-out delete reloads, says it is unconfirmed, and drops rows that are gone from the selection', async () => {
+    mockConfirm.mockResolvedValue(true);
+    mockApi.deleteExpenses.mockRejectedValue(new RequestTimeoutError());
+    await openSelecting();
+    for (const box of screen.getAllByRole('checkbox')) await fireEvent.press(box);
+    const listCalls = mockApi.getMonthExpenses.mock.calls.length;
+    // The server did delete row 1 before the timeout.
+    mockApi.getMonthExpenses.mockResolvedValue({ items: [rows[1]], nextCursor: null });
+
+    await fireEvent.press(screen.getByRole('button', { name: '2건 삭제' }));
+
+    await screen.findByText('삭제됐는지 확인하지 못했어요. 목록을 다시 불러왔어요.');
+    await waitFor(() => expect(mockApi.getMonthExpenses.mock.calls.length).toBeGreaterThan(listCalls));
+    await screen.findByRole('button', { name: '1건 삭제' });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getAllByRole('checkbox')[0].props.accessibilityState?.checked).toBe(true);
+  });
+
+  test('deleting rows another device already removed says so and reloads', async () => {
+    mockConfirm.mockResolvedValue(true);
+    mockApi.deleteExpenses.mockResolvedValue({ deletedCount: 0 });
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    const stats = mockApi.getMonthStats.mock.calls.length;
+
+    await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+
+    await screen.findByText('이미 삭제된 지출이에요. 목록을 다시 불러왔어요.');
+    await waitFor(() => expect(mockApi.getMonthStats.mock.calls.length).toBeGreaterThan(stats));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  test('a double tap on delete opens only one confirmation', async () => {
+    let answer: (v: boolean) => void = () => {};
+    mockConfirm.mockReturnValue(new Promise((r) => (answer = r)));
+    mockApi.deleteExpenses.mockResolvedValue({ deletedCount: 1 });
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    const del = screen.getByRole('button', { name: '1건 삭제' });
+
+    await fireEvent.press(del);
+    await fireEvent.press(del);
+    await act(async () => answer(true));
+
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockApi.deleteExpenses).toHaveBeenCalledTimes(1));
   });
 
   test('pressing a row while selecting only toggles it', async () => {
@@ -734,5 +810,66 @@ describe('bulk delete', () => {
 
     expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
     await act(async () => mockFocus());
+  });
+
+  describe('on the calendar tab', () => {
+    const dayRows = [
+      { id: 11, amount: 500, expenseDate: todayInSeoul(), category: 'FOOD', memo: '오늘하나' },
+      { id: 12, amount: 700, expenseDate: todayInSeoul(), category: 'FOOD', memo: '오늘둘' },
+    ];
+
+    async function openCalendarSelecting() {
+      mockApi.getMonthExpenses.mockImplementation((_m: string, _c?: string, _cat?: string, date?: string) =>
+        Promise.resolve({ items: date ? dayRows : rows, nextCursor: null }),
+      );
+      await render(<MonthStatsScreen />);
+      await screen.findByText('전체 내역');
+      await fireEvent.press(screen.getByRole('tab', { name: '달력' }));
+      await screen.findByText(formatDay(todayInSeoul()));
+      await fireEvent.press(await screen.findByRole('button', { name: '선택' }));
+    }
+
+    test('전체 선택 selects only the day items', async () => {
+      await openCalendarSelecting();
+
+      await fireEvent.press(screen.getByRole('button', { name: '전체 선택' }));
+
+      screen.getByRole('button', { name: '2건 삭제' });
+      mockConfirm.mockResolvedValue(true);
+      mockApi.deleteExpenses.mockResolvedValue({ deletedCount: 2 });
+      await fireEvent.press(screen.getByRole('button', { name: '2건 삭제' }));
+      await waitFor(() => expect(mockApi.deleteExpenses).toHaveBeenCalledWith([11, 12]));
+    });
+
+    test('picking another day ends selection mode', async () => {
+      await openCalendarSelecting();
+      await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+
+      await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${formatDay(`${currentMonth()}-01`)}`) }));
+
+      await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+      expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+    });
+
+    test('a delete answered after another day was picked reloads the totals and the day', async () => {
+      mockConfirm.mockResolvedValue(true);
+      let resolveDelete: (v: { deletedCount: number }) => void = () => {};
+      mockApi.deleteExpenses.mockReturnValue(new Promise((r) => (resolveDelete = r)));
+      await openCalendarSelecting();
+      await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+      await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+      await waitFor(() => expect(mockApi.deleteExpenses).toHaveBeenCalled());
+      await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^${formatDay(`${currentMonth()}-01`)}`) }));
+      const before = { totals: mockApi.getDailyTotals.mock.calls.length, list: mockApi.getMonthExpenses.mock.calls.length };
+
+      await act(async () => resolveDelete({ deletedCount: 1 }));
+
+      await waitFor(() => {
+        expect(mockApi.getDailyTotals.mock.calls.length).toBeGreaterThan(before.totals);
+        expect(mockApi.getMonthExpenses.mock.calls.length).toBeGreaterThan(before.list);
+      });
+      expect(mockApi.getMonthExpenses.mock.calls.slice(before.list).some(([, , , d]) => d === `${currentMonth()}-01`)).toBe(true);
+      expect(screen.queryByText('1건을 삭제했어요')).toBeNull();
+    });
   });
 });

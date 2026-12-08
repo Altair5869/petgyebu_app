@@ -31,7 +31,7 @@ export function SelectionBar({ count, limitHit, allSelected, deleting, onSelectA
           <Button variant="secondary" label="취소" onPress={onCancel} disabled={deleting} />
         </View>
       </View>
-      {limitHit && <Text style={styles.limit}>{LIMIT_MESSAGE}</Text>}
+      {limitHit && <Text accessibilityLiveRegion="polite" style={styles.limit}>{LIMIT_MESSAGE}</Text>}
       <Button label={`${count}건 삭제`} onPress={onDelete} disabled={count === 0} loading={deleting} />
     </View>
   );

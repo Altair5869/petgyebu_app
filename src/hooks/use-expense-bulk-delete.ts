@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 
-import type { ApiClient } from '@/api/client';
+import { RequestTimeoutError, type ApiClient } from '@/api/client';
 import { useExpenseSelection } from '@/hooks/use-expense-selection';
 import { confirm } from '@/lib/confirm';
-import { DELETE_UNCONFIRMED, errorMessage } from '@/lib/error-message';
+import { ALREADY_DELETED, DELETE_UNCONFIRMED_RELOADED, errorMessage } from '@/lib/error-message';
 
 // Selection plus the confirm -> delete -> reload flow, shared by the screens that list expenses.
 export function useExpenseBulkDelete(api: Pick<ApiClient, 'deleteExpenses'>) {
@@ -13,6 +13,7 @@ export function useExpenseBulkDelete(api: Pick<ApiClient, 'deleteExpenses'>) {
   const [message, setMessage] = useState<string | null>(null);
   // Bumped whenever the selection is cancelled, so a delete answered after that is ignored.
   const generation = useRef(0);
+  const confirming = useRef(false);
 
   const start = useCallback(() => {
     setMessage(null);
@@ -25,27 +26,39 @@ export function useExpenseBulkDelete(api: Pick<ApiClient, 'deleteExpenses'>) {
   }, [cancelSelection]);
 
   const deleteSelected = async (reloadAll: () => void) => {
-    if (deleting || selected.size === 0) return;
+    if (deleting || confirming.current || selected.size === 0) return;
     const count = selected.size;
     const started = generation.current;
-    const ok = await confirm({
-      title: `${count}건을 삭제할까요?`,
-      message: '삭제하면 되돌릴 수 없어요.',
-      confirmLabel: '삭제',
-      destructive: true,
-    });
+    // A second tap while the dialog is open must not open another one.
+    confirming.current = true;
+    let ok: boolean;
+    try {
+      ok = await confirm({
+        title: `${count}건을 삭제할까요?`,
+        message: '삭제하면 되돌릴 수 없어요.',
+        confirmLabel: '삭제',
+        destructive: true,
+      });
+    } finally {
+      confirming.current = false;
+    }
     if (!ok || generation.current !== started) return;
     setDeleting(true);
     setMessage(null);
     try {
       const { deletedCount } = await api.deleteExpenses([...selected]);
+      // The server already deleted: reload even if the selection was cancelled meanwhile.
+      reloadAll();
       if (generation.current !== started) return;
       cancelSelection();
-      reloadAll();
-      setMessage(`${deletedCount}건을 삭제했어요`);
+      setMessage(deletedCount === 0 ? ALREADY_DELETED : `${deletedCount}건을 삭제했어요`);
     } catch (e) {
+      // A timeout may still have deleted rows, so show the server's state; the selection stays,
+      // and the screen drops the ids that are gone (see `retain`).
+      const unconfirmed = e instanceof RequestTimeoutError;
+      if (unconfirmed) reloadAll();
       if (generation.current !== started) return;
-      setMessage(errorMessage(e, DELETE_UNCONFIRMED));
+      setMessage(unconfirmed ? DELETE_UNCONFIRMED_RELOADED : errorMessage(e));
     } finally {
       setDeleting(false);
     }

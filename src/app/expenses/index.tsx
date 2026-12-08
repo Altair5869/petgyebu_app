@@ -300,7 +300,6 @@ const styles = StyleSheet.create({
   hidden: { display: 'none' },
   content: { ...contentWidth, padding: 24, paddingBottom: 40 },
   header: { gap: 24, marginBottom: 16 },
-  section: { fontSize: 18, fontFamily: fonts.bold, color: colors.text },
   state: { gap: 16, marginTop: 24 },
   separator: { height: 8 },
   message: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, textAlign: 'center', color: colors.muted },

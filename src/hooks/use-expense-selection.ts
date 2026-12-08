@@ -33,7 +33,17 @@ export function useExpenseSelection() {
     }));
   }, []);
 
+  // Drops selected ids that are no longer in the visible list (e.g. deleted by an unconfirmed request).
+  const retain = useCallback((ids: number[]) => {
+    setState((prev) => {
+      if (!prev.active) return prev;
+      const visible = new Set(ids);
+      const kept = [...prev.selected].filter((id) => visible.has(id));
+      return kept.length === prev.selected.size ? prev : { ...prev, selected: new Set(kept) };
+    });
+  }, []);
+
   const clearAll = useCallback(() => setState((prev) => ({ ...prev, selected: new Set(), limitHit: false })), []);
 
-  return { ...state, start, cancel, toggle, selectAll, clearAll };
+  return { ...state, start, cancel, toggle, selectAll, clearAll, retain };
 }

@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
   amount: { maxWidth: '100%', marginLeft: 'auto', fontSize: 16, fontFamily: fonts.bold, color: colors.text, fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.8 },
   target: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   mark: { color: colors.surface, fontFamily: fonts.bold, fontSize: 14, lineHeight: 18 },
 });

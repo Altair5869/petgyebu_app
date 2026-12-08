@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -24,7 +25,12 @@ export function SectionTitleRow({ title, selectable, onSelect }: { title: string
 
 // The fixed area under the list: a result message and, while selecting, the selection bar.
 export function BulkDeleteFooter({ bulk, ids, onDelete }: { bulk: Bulk; ids: number[]; onDelete: () => void }) {
-  const { active, selected, limitHit, deleting, message } = bulk;
+  const { active, selected, limitHit, deleting, message, retain } = bulk;
+  // Rows that vanished from the visible list (a reload after an unconfirmed delete) leave the selection.
+  const idsKey = ids.join(',');
+  useEffect(() => {
+    if (active && !deleting) retain(idsKey ? idsKey.split(',').map(Number) : []);
+  }, [active, deleting, idsKey, retain]);
   if (!active && !message) return null;
   const allSelected = ids.length > 0 && ids.slice(0, MAX_BATCH_DELETE).every((id) => selected.has(id));
   return (

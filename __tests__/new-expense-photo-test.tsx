@@ -100,7 +100,8 @@ test('one result fills the form and saving goes back', async () => {
   expect(screen.getByLabelText('메모').props.value).toBe('스타벅스');
   await fireEvent.press(screen.getByRole('button', { name: '저장' }));
   expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
-  expect(router.back).toHaveBeenCalledTimes(1);
+  // It says where the expense went and closes a moment later (pinned with fake timers below).
+  expect(await screen.findByText(/12월 5일 지출로 저장했어요/)).toBeTruthy();
 });
 
 test('several results: pick one, save keeps the screen and marks it saved', async () => {
@@ -303,4 +304,62 @@ test('starting a new scan clears the hint', async () => {
   await pickAlbum();
   await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
   expect(screen.queryByText(DATE_HINT)).toBeNull();
+});
+
+describe('after saving a photo item', () => {
+  const ALL_DONE_DELAY_MS = 1500;
+  beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-08T03:00:00Z') }));
+  afterEach(() => jest.useRealTimers());
+
+  test('one result: says where it was saved, then goes back', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, expenseDate: '2026-11-30' }] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(
+      screen.getByText('11월 30일 지출로 저장했어요. 이번 달이 아니라 홈에는 보이지 않아요. 월별 통계에서 볼 수 있어요'),
+    ).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  test('several results: each save says where, and the last one finishes', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
+    expect(router.back).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
+    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('2건을 모두 저장했어요')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
+    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaving before the delay does not navigate later', async () => {
+    const view = await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    await view.unmount();
+    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+});
+
+test('a typed-in expense still goes back right away', async () => {
+  await render(<NewExpenseScreen />);
+  await fireEvent.changeText(screen.getByLabelText('지출 금액'), '700');
+  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/지출로 저장했어요/)).toBeNull();
 });

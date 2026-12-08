@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,13 +18,15 @@ import { PhotoFillPanel } from '@/components/photo-fill-panel';
 import { useLastFieldScroll } from '@/hooks/use-last-field-scroll';
 import { SAVE_UNCONFIRMED, errorMessage } from '@/lib/error-message';
 import { parseMemo } from '@/lib/expense';
-import { draftFromScanItem } from '@/lib/photo-scan';
+import { draftFromScanItem, savedNotice } from '@/lib/photo-scan';
 import { parseAmountInput } from '@/lib/money';
 import { todayInSeoul } from '@/lib/month';
 import { useSession } from '@/session/session-provider';
 import { colors, contentWidth, fonts } from '@/theme';
 
 const DATE_ESTIMATED_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜를 확인해 주세요';
+// How long the last photo save's message stays before the screen closes.
+export const PHOTO_SAVE_DONE_DELAY_MS = 1500;
 
 export default function NewExpenseScreen() {
   const { api } = useSession();
@@ -46,8 +48,22 @@ export default function NewExpenseScreen() {
   const [savedIndexes, setSavedIndexes] = useState<ReadonlySet<number>>(() => new Set());
   // Set when the filled photo item had no year or no date; cleared once the user touches the date or the form resets.
   const [dateEstimated, setDateEstimated] = useState(false);
+  // What the last photo save did ("11월 5일 지출로 저장했어요" or "N건을 모두 저장했어요").
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  // The photo's items are all saved: the message is showing and the screen closes shortly.
+  const [finishing, setFinishing] = useState(false);
   // The last attempted input and its key: a retry of the same input reuses the key so the server records it once.
   const attempt = useRef<{ input: string; key: string } | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    };
+  }, []);
 
   function clearError(field?: ExpenseField) {
     setFormError(null);
@@ -72,15 +88,30 @@ export default function NewExpenseScreen() {
       const input = JSON.stringify(body);
       if (attempt.current?.input !== input) attempt.current = { input, key: randomUUID() };
       await api.createExpense(body, attempt.current.key);
-      if (selected && selected.total > 1) {
-        const { index } = selected;
-        setSavedIndexes((prev) => new Set(prev).add(index));
-        setSelected(null);
-        setDateEstimated(false);
-        setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
-        attempt.current = null;
+      if (!selected) {
+        router.back();
+        return;
+      }
+      // The user left while the save was in flight: nothing to show or close.
+      if (!mounted.current) return;
+      const notice = savedNotice(body.expenseDate, todayInSeoul());
+      const saved = new Set(savedIndexes).add(selected.index);
+      if (saved.size >= selected.total) {
+        // Every item of the photo is saved: say so, then close.
+        setSavedIndexes(saved);
+        setSavedMessage(selected.total > 1 ? `${selected.total}건을 모두 저장했어요` : notice);
+        setFinishing(true);
         setSaving(false);
-      } else router.back();
+        closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
+        return;
+      }
+      setSavedIndexes(saved);
+      setSavedMessage(notice);
+      setSelected(null);
+      setDateEstimated(false);
+      setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
+      attempt.current = null;
+      setSaving(false);
     } catch (e) {
       const fields = e instanceof ApiError ? e.fields : [];
       const known = fields.filter((f) => (EXPENSE_FIELDS as string[]).includes(f.field));
@@ -108,6 +139,7 @@ export default function NewExpenseScreen() {
             onFill={(item, index, total) => {
               setDraft(draftFromScanItem(item));
               setDateEstimated(item.dateEstimated);
+              setSavedMessage(null);
               setSelected({ index, total });
               setFieldErrors({});
               setFormError(null);
@@ -118,6 +150,7 @@ export default function NewExpenseScreen() {
             onNewScan={() => {
               setSelected(null);
               setDateEstimated(false);
+              setSavedMessage(null);
               setSavedIndexes(new Set());
             }}
           />
@@ -125,6 +158,7 @@ export default function NewExpenseScreen() {
             value={draft}
             onChange={(update, field) => {
               clearError(field);
+              setSavedMessage(null);
               if (field === 'expenseDate') setDateEstimated(false);
               setDraft(update);
             }}
@@ -136,8 +170,18 @@ export default function NewExpenseScreen() {
           />
         </ScrollView>
         <View style={styles.footer}>
+          {savedMessage && (
+            <Text accessibilityLiveRegion="polite" style={styles.saved}>
+              {savedMessage}
+            </Text>
+          )}
           {formError && <Text style={styles.error}>{formError}</Text>}
-          <Button label="저장" onPress={() => void save()} disabled={!amount.ok || !memo.ok || scanning} loading={saving} />
+          <Button
+            label="저장"
+            onPress={() => void save()}
+            disabled={!amount.ok || !memo.ok || scanning || finishing}
+            loading={saving}
+          />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -149,5 +193,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   form: { ...contentWidth, padding: 24, gap: 24 },
   error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.danger },
+  saved: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.primary },
   footer: { ...contentWidth, paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16, gap: 8 },
 });

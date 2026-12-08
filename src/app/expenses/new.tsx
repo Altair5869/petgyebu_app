@@ -14,10 +14,12 @@ import {
   type ExpenseField,
   type FieldErrors,
 } from '@/components/expense-form';
+import { PhotoBatchList } from '@/components/photo-batch-list';
 import { PhotoFillPanel } from '@/components/photo-fill-panel';
 import { useLastFieldScroll } from '@/hooks/use-last-field-scroll';
 import { SAVE_UNCONFIRMED, errorMessage } from '@/lib/error-message';
 import { parseMemo } from '@/lib/expense';
+import { batchBody, batchErrorMessage, batchRowsFrom, batchSavedMessage, rowWithDraft, type BatchRow } from '@/lib/photo-batch';
 import { draftFromScanItem, savedNotice } from '@/lib/photo-scan';
 import { parseAmountInput } from '@/lib/money';
 import { todayInSeoul } from '@/lib/month';
@@ -43,17 +45,21 @@ export default function NewExpenseScreen() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  // Photo with several items: the one being edited and the ones already saved (the screen stays open for the rest).
-  const [selected, setSelected] = useState<{ index: number; total: number } | null>(null);
-  const [savedIndexes, setSavedIndexes] = useState<ReadonlySet<number>>(() => new Set());
+  // The form was filled from a one-item photo: saving shows where it went before closing.
+  const [fromPhoto, setFromPhoto] = useState(false);
+  // A photo with several items: the checklist and the row being edited in the form below.
+  const [rows, setRows] = useState<BatchRow[]>([]);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   // Set when the filled photo item had no year or no date; cleared once the user touches the date or the form resets.
   const [dateEstimated, setDateEstimated] = useState(false);
-  // What the last photo save did ("11월 5일 지출로 저장했어요" or "N건을 모두 저장했어요").
+  // What the last photo save did ("11월 5일 지출로 저장했어요" or "N건을 저장했어요").
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   // The photo's items are all saved: the message is showing and the screen closes shortly.
   const [finishing, setFinishing] = useState(false);
   // The last attempted input and its key: a retry of the same input reuses the key so the server records it once.
   const attempt = useRef<{ input: string; key: string } | null>(null);
+  // Same idea for the batch: the body's JSON stands for "the same checked rows and values".
+  const batchAttempt = useRef<{ input: string; key: string } | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
 
@@ -88,31 +94,17 @@ export default function NewExpenseScreen() {
       const input = JSON.stringify(body);
       if (attempt.current?.input !== input) attempt.current = { input, key: randomUUID() };
       await api.createExpense(body, attempt.current.key);
-      if (!selected) {
+      if (!fromPhoto) {
         router.back();
         return;
       }
       // The user left while the save was in flight: nothing to show or close.
       if (!mounted.current) return;
-      const notice = savedNotice(body.expenseDate, todayInSeoul());
-      const saved = new Set(savedIndexes).add(selected.index);
-      if (saved.size >= selected.total) {
-        // Every item of the photo is saved: say so, then close.
-        setSavedIndexes(saved);
-        setSavedMessage(selected.total > 1 ? `${selected.total}건을 모두 저장했어요` : notice);
-        setDateEstimated(false);
-        setFinishing(true);
-        setSaving(false);
-        closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
-        return;
-      }
-      setSavedIndexes(saved);
-      setSavedMessage(notice);
-      setSelected(null);
+      setSavedMessage(savedNotice(body.expenseDate, todayInSeoul()));
       setDateEstimated(false);
-      setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
-      attempt.current = null;
+      setFinishing(true);
       setSaving(false);
+      closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
     } catch (e) {
       const fields = e instanceof ApiError ? e.fields : [];
       const known = fields.filter((f) => (EXPENSE_FIELDS as string[]).includes(f.field));
@@ -121,6 +113,69 @@ export default function NewExpenseScreen() {
       setSaving(false);
     }
   }
+
+  function resetDraft() {
+    setDraft({ amountText: '', day: todayInSeoul(), category: null, memoText: '' });
+    setDateEstimated(false);
+    setFieldErrors({});
+  }
+
+  function startEdit(index: number) {
+    setDraft(draftFromScanItem(rows[index].item));
+    setDateEstimated(rows[index].item.dateEstimated);
+    setEditingIndex(index);
+    setSavedMessage(null);
+    setFieldErrors({});
+    setFormError(null);
+  }
+
+  function toggleRow(index: number) {
+    setRows((current) => current.map((row, i) => (i === index ? { ...row, checked: !row.checked } : row)));
+    if (index === editingIndex) {
+      setEditingIndex(null);
+      resetDraft();
+    }
+  }
+
+  function applyEdit() {
+    if (editingIndex === null) return;
+    const updated = rowWithDraft(rows[editingIndex], draft);
+    if (!updated) return;
+    setRows((current) => current.map((row, i) => (i === editingIndex ? updated : row)));
+    setEditingIndex(null);
+    resetDraft();
+  }
+
+  function cancelEdit() {
+    setEditingIndex(null);
+    resetDraft();
+  }
+
+  async function saveBatch() {
+    if (saving || finishing || editingIndex !== null) return;
+    const body = batchBody(rows);
+    if (body.length === 0) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      const input = JSON.stringify(body);
+      if (batchAttempt.current?.input !== input) batchAttempt.current = { input, key: randomUUID() };
+      const saved = await api.createExpenses(body, batchAttempt.current.key);
+      if (!mounted.current) return;
+      setSavedMessage(batchSavedMessage(saved, todayInSeoul()));
+      setFinishing(true);
+      setSaving(false);
+      closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
+    } catch (e) {
+      if (!mounted.current) return;
+      setFormError(batchErrorMessage(e));
+      setSaving(false);
+    }
+  }
+
+  const listing = rows.length > 0;
+  const editing = editingIndex !== null;
+  const editValid = amount.ok && memo.ok;
 
   return (
     <SafeAreaView edges={['bottom']} style={styles.safeArea}>
@@ -141,20 +196,37 @@ export default function NewExpenseScreen() {
               setDraft(draftFromScanItem(item));
               setDateEstimated(item.dateEstimated);
               setSavedMessage(null);
-              setSelected({ index, total });
+              setFromPhoto(true);
               setFieldErrors({});
               setFormError(null);
             }}
-            savedIndexes={savedIndexes}
+            onResults={(items) => {
+              setRows(batchRowsFrom(items));
+              setSavedMessage(null);
+              setFormError(null);
+            }}
             disabled={saving || finishing}
             onScanningChange={setScanning}
             onNewScan={() => {
-              setSelected(null);
+              setFromPhoto(false);
+              setRows([]);
+              setEditingIndex(null);
+              batchAttempt.current = null;
               setDateEstimated(false);
               setSavedMessage(null);
-              setSavedIndexes(new Set());
             }}
           />
+          {listing && (
+            <PhotoBatchList
+              rows={rows}
+              editingIndex={editingIndex}
+              disabled={saving || finishing}
+              saving={saving}
+              onToggle={toggleRow}
+              onEdit={startEdit}
+              onSave={() => void saveBatch()}
+            />
+          )}
           <ExpenseForm
             value={draft}
             onChange={(update, field) => {
@@ -178,12 +250,21 @@ export default function NewExpenseScreen() {
             {savedMessage ?? ''}
           </Text>
           {formError && <Text style={styles.error}>{formError}</Text>}
-          <Button
-            label="저장"
-            onPress={() => void save()}
-            disabled={!amount.ok || !memo.ok || scanning || finishing}
-            loading={saving}
-          />
+          {editing ? (
+            <>
+              <Button label="목록에 반영" onPress={applyEdit} disabled={!editValid || finishing} />
+              <Button label="취소" variant="secondary" onPress={cancelEdit} disabled={finishing} />
+            </>
+          ) : (
+            !listing && (
+              <Button
+                label="저장"
+                onPress={() => void save()}
+                disabled={!amount.ok || !memo.ok || scanning || finishing}
+                loading={saving}
+              />
+            )
+          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

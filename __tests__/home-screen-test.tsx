@@ -310,3 +310,13 @@ describe('stats links placement', () => {
     expect(linksInScroll()).toEqual([true, true]);
   });
 });
+
+test('the arrow before the month opens last month\'s records; the month title opens this month\'s', async () => {
+  mockApi.getHome.mockResolvedValue(HOME);
+  await render(<HomeScreen />);
+
+  await fireEvent.press(await screen.findByRole('link', { name: '9월 기록 보기' }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/expenses', params: { month: '2026-09' } });
+  await fireEvent.press(screen.getByRole('link', { name: '2026년 10월 기록 보기' }));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/expenses', params: { month: '2026-10' } });
+});

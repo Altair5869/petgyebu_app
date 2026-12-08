@@ -73,6 +73,19 @@ describe('PhotoBatchList', () => {
     expect(props.onSave).not.toHaveBeenCalled();
   });
 
+  it('does not toggle a row while disabled', async () => {
+    const props = await setup({ disabled: true });
+    await fireEvent.press(screen.getByRole('checkbox', { name: rowLabel(rows[0]) }));
+    expect(props.onToggle).not.toHaveBeenCalled();
+  });
+
+  it('disables the save button while saving', async () => {
+    const props = await setup({ saving: true });
+    const button = screen.getByRole('button', { name: '선택한 2건 저장' });
+    await fireEvent.press(button);
+    expect(props.onSave).not.toHaveBeenCalled();
+  });
+
   it('marks estimated dates', async () => {
     await setup();
     expect(screen.getAllByText('날짜 추정')).toHaveLength(1);

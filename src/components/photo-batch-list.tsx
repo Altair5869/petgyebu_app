@@ -29,10 +29,15 @@ export function PhotoBatchList({ rows, editingIndex, disabled, saving, onToggle,
             accessibilityState={{ checked: row.checked, disabled }}
             accessibilityLabel={rowLabel(row)}
             disabled={disabled}
-            hitSlop={8}
             onPress={() => onToggle(index)}
-            style={[styles.box, row.checked && styles.boxChecked]}>
-            {row.checked && <Text style={styles.mark}>✓</Text>}
+            style={styles.target}>
+            <View style={[styles.box, row.checked && styles.boxChecked]}>
+              {row.checked && (
+                <Text accessible={false} importantForAccessibility="no" aria-hidden style={styles.mark}>
+                  ✓
+                </Text>
+              )}
+            </View>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -55,14 +60,16 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 16,
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   editing: { borderColor: colors.primary, borderWidth: 2 },
+  target: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   box: {
     width: 24,
     height: 24,
@@ -74,7 +81,7 @@ const styles = StyleSheet.create({
   },
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   mark: { color: colors.surface, fontFamily: fonts.bold, fontSize: 14, lineHeight: 18 },
-  body: { flex: 1, gap: 4 },
+  body: { flex: 1, gap: 4, minHeight: 44, justifyContent: 'center' },
   text: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.text },
   estimated: { fontFamily: fonts.bold, fontSize: 13, color: colors.primary },
 });

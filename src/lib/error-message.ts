@@ -6,6 +6,8 @@ const LOGIN_UNAVAILABLE = '지금은 로그인할 수 없어요. 잠시 후 다�
 export const SAVE_UNCONFIRMED = '저장됐는지 확인하지 못했어요. 다시 저장해도 한 번만 기록돼요.';
 export const UPDATE_UNCONFIRMED = '수정됐는지 확인하지 못했어요. 월별 통계에서 확인해 주세요.';
 export const DELETE_UNCONFIRMED = '삭제됐는지 확인하지 못했어요. 월별 통계에서 확인해 주세요.';
+export const DELETE_UNCONFIRMED_RELOADED = '삭제됐는지 확인하지 못했어요. 목록을 다시 불러왔어요.';
+export const ALREADY_DELETED = '이미 삭제된 지출이에요. 목록을 다시 불러왔어요.';
 
 // Writes pass their own timeout copy: the server may have applied the change before we gave up.
 export function errorMessage(error: unknown, timeoutMessage: string = CONNECTION_ERROR): string {

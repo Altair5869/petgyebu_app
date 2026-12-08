@@ -1,12 +1,14 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import type { ExpenseCategory } from '@/api/types';
 import { Button } from '@/components/button';
+import { BulkDeleteFooter, SectionTitleRow } from '@/components/bulk-delete-area';
 import { ExpenseRow } from '@/components/expense-row';
 import { MessageView } from '@/components/message-view';
 import { useCategoryGoals } from '@/hooks/use-category-goals';
+import { useExpenseBulkDelete } from '@/hooks/use-expense-bulk-delete';
 import { useMonthExpenses } from '@/hooks/use-month-expenses';
 import { useMonthStats } from '@/hooks/use-month-stats';
 import { CONNECTION_ERROR } from '@/lib/error-message';
@@ -33,6 +35,8 @@ export default function CategoryExpensesScreen() {
 
 function CategoryExpenses({ month, category }: { month: string; category: ExpenseCategory }) {
   const { api } = useSession();
+  const bulk = useExpenseBulkDelete(api);
+  const { cancel: cancelSelection } = bulk;
   const stats = useMonthStats(api, month);
   const goals = useCategoryGoals(api, month);
   const list = useMonthExpenses(api, month, category);
@@ -45,8 +49,15 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
     reloadList();
   }, [reloadStats, reloadGoals, reloadList]);
 
+  const reloadLatest = useRef(reload);
+  useEffect(() => {
+    reloadLatest.current = reload;
+  });
+
   // Runs on first display and on every return from the edit screen.
   useFocusEffect(reload);
+  // Leaving the screen ends selection mode.
+  useFocusEffect(useCallback(() => cancelSelection, [cancelSelection]));
 
   const failed = stats.status === 'error' || goals.status === 'error' || list.status === 'error';
   const ready =
@@ -60,6 +71,7 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
   const goal = goals.goals?.goals.find((g) => g.category === category);
 
   return (
+    <View style={styles.screen}>
     <FlatList
       testID="expense-list"
       style={styles.list}
@@ -70,9 +82,11 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
       renderItem={({ item }) => (
         <ExpenseRow
           expense={item}
+          selection={bulk.active ? { checked: bulk.selected.has(item.id), onToggle: () => bulk.toggle(item.id) } : undefined}
           onPress={() => router.push({ pathname: '/expenses/[id]', params: { id: item.id, from: 'category' } })}
         />
       )}
+      extraData={bulk.selected}
       ItemSeparatorComponent={Separator}
       ListHeaderComponent={
         <View style={styles.header}>
@@ -82,6 +96,7 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
               <Button label="다시 시도" onPress={reload} />
             </View>
           ) : ready ? (
+            <>
             <View style={styles.summary}>
               <Text style={styles.title}>{`${monthName(month)} ${CATEGORY_LABELS[category]}`}</Text>
               <Text style={styles.amount}>{formatWon(spent)}</Text>
@@ -91,6 +106,8 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
                 </Text>
               )}
             </View>
+              <SectionTitleRow title="지출 내역" selectable={list.items.length > 0 && !bulk.active} onSelect={bulk.start} />
+            </>
           ) : (
             <ActivityIndicator color={colors.primary} style={styles.state} />
           )}
@@ -114,10 +131,17 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
       onEndReached={ready && !list.moreError ? list.loadMore : undefined}
       onEndReachedThreshold={0.5}
     />
+    <BulkDeleteFooter
+      bulk={bulk}
+      ids={list.items.map((item) => item.id)}
+      onDelete={() => void bulk.deleteSelected(() => reloadLatest.current())}
+    />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
   list: { flex: 1, backgroundColor: colors.background },
   content: { ...contentWidth, padding: 24, paddingBottom: 40 },
   header: { gap: 24, marginBottom: 16 },

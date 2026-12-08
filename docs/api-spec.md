@@ -208,6 +208,21 @@
 
 응답 204. 없는 ID와 다른 사용자의 ID는 구분 없이 404 `EXPENSE_NOT_FOUND`입니다(조회·수정도 동일).
 
+### POST `/expenses/batch-delete`
+
+월별 통계(목록 탭·달력 날짜 목록)와 카테고리별 지출 내역의 선택 모드에서 고른 지출을 한 번에 삭제합니다(F-M03).
+
+- 인증 필요(`Authorization: Bearer`)
+- 요청: `{ "ids": [1, 2, ...] }`
+  - 1~100개의 양의 정수입니다. 개수 상한은 중복을 포함한 배열 길이로 셉니다. 같은 ID가 여러 번 있어도 한 번만 지우고 `deletedCount`에도 한 번만 셉니다.
+  - 비었거나 101개 이상이면 400 `INVALID_REQUEST`(field `ids`)입니다.
+  - 0 이하이거나 `null`인 항목은 400 `INVALID_REQUEST`(field `ids[i]`, i는 0부터)입니다.
+  - 정수가 아닌 값(문자열·소수 등)은 400 `INVALID_REQUEST`(field `ids`)입니다. 소수(1.5)도 정수로 바꾸지 않고 거부합니다.
+- 응답 200: `{ "deletedCount": 2 }`. 실제로 지운 건수입니다.
+- 없는 ID와 다른 사용자의 ID는 오류 없이 건너뛰므로 `deletedCount`가 요청한 개수보다 작을 수 있습니다. 404를 돌려주지 않습니다.
+- 원자성: 하나의 SQL 문으로 지우므로 모두 지워지거나 하나도 지워지지 않습니다.
+- 앱은 삭제 확인 뒤에만 호출하고, 성공하면 영향받은 월의 목록·통계·홈을 다시 조회합니다.
+
 ### POST `/expenses/photo-scan`
 
 사진에서 지출 후보를 읽습니다(F-M10). 저장하지 않으며, 앱은 결과를 입력 화면에 채운 뒤 사용자가 확인하고 `POST /expenses`로 저장합니다.
@@ -468,6 +483,11 @@ curl -X PATCH "$BASE/expenses/42" \
 
 # 삭제 (204)
 curl -X DELETE "$BASE/expenses/42" -H "Authorization: Bearer $TOKEN"
+
+# 여러 건 삭제
+curl -X POST "$BASE/expenses/batch-delete" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"ids":[41,42]}'
 ```
 
 ## 오류 코드

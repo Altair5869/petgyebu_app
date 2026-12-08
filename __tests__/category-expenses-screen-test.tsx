@@ -1,11 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import CategoryExpensesScreen from '@/app/expenses/by-category';
 import { currentMonth, monthName, previousMonth } from '@/lib/month';
 
 let mockParams: { month?: string; category?: string } = {};
-const mockApi = { getMonthExpenses: jest.fn(), getMonthStats: jest.fn(), getCategoryGoals: jest.fn() };
+const mockApi = { getMonthExpenses: jest.fn(), getMonthStats: jest.fn(), getCategoryGoals: jest.fn(), deleteExpenses: jest.fn() };
+const mockConfirm = jest.fn();
+jest.mock('@/lib/confirm', () => ({ confirm: (...args: unknown[]) => mockConfirm(...args) }));
 
 jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ api: mockApi }),
@@ -120,4 +122,24 @@ test('pressing a row opens the expense edit screen flagged as coming from the ca
   await fireEvent.press(await screen.findByRole('button', { name: `라떼, ${monthName(month)} 17일 · 카페, 1,000원` }));
 
   expect(router.push).toHaveBeenCalledWith({ pathname: '/expenses/[id]', params: { id: 7, from: 'category' } });
+});
+
+test('selects rows, deletes them after confirming, and reloads the list, stats, and goals', async () => {
+  mockConfirm.mockResolvedValue(true);
+  mockApi.deleteExpenses.mockResolvedValue({ deletedCount: 2 });
+  mockApi.getMonthExpenses.mockResolvedValue({ items: [row(2, '둘'), row(1, '하나')], nextCursor: null });
+  await render(<CategoryExpensesScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: '선택' }));
+  for (const box of screen.getAllByRole('checkbox')) await fireEvent.press(box);
+
+  await fireEvent.press(screen.getByRole('button', { name: '2건 삭제' }));
+
+  await screen.findByText('2건을 삭제했어요');
+  expect(mockApi.deleteExpenses).toHaveBeenCalledWith([2, 1]);
+  await waitFor(() => {
+    expect(mockApi.getMonthStats).toHaveBeenCalledTimes(2);
+    expect(mockApi.getCategoryGoals).toHaveBeenCalledTimes(2);
+    expect(mockApi.getMonthExpenses).toHaveBeenCalledTimes(2);
+  });
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });

@@ -5,16 +5,30 @@ import { expenseRowText } from '@/lib/expense';
 import { formatWon } from '@/lib/money';
 import { colors, fonts } from '@/theme';
 
-export function ExpenseRow({ expense, onPress }: { expense: Expense; onPress: () => void }) {
+type Selection = { checked: boolean; onToggle: () => void };
+
+export function ExpenseRow({ expense, onPress, selection }: { expense: Expense; onPress: () => void; selection?: Selection }) {
   const { title, subtitle } = expenseRowText(expense);
   const amount = formatWon(expense.amount);
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      onPress={onPress}
-      accessibilityRole="button"
+      onPress={selection ? selection.onToggle : onPress}
+      accessibilityRole={selection ? 'checkbox' : 'button'}
+      accessibilityState={selection ? { checked: selection.checked } : undefined}
       accessibilityLabel={`${title}, ${subtitle}, ${amount}`}
     >
+      {selection && (
+        <View style={styles.target}>
+          <View style={[styles.box, selection.checked && styles.boxChecked]}>
+            {selection.checked && (
+              <Text accessible={false} importantForAccessibility="no" aria-hidden style={styles.mark}>
+                ✓
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {title}
@@ -33,4 +47,8 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
   amount: { maxWidth: '100%', marginLeft: 'auto', fontSize: 16, fontFamily: fonts.bold, color: colors.text, fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.8 },
+  target: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  mark: { color: colors.surface, fontFamily: fonts.bold, fontSize: 14, lineHeight: 18 },
 });

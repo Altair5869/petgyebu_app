@@ -1,5 +1,5 @@
 import { ApiError, PHOTO_SCAN_TIMEOUT_MS, RequestTimeoutError } from '@/api/client';
-import { draftFromScanItem, photoScanErrorMessage, scanItemLabel } from '@/lib/photo-scan';
+import { draftFromScanItem, photoScanErrorMessage, savedNotice, scanItemLabel } from '@/lib/photo-scan';
 
 const ITEM = { amount: 5600, expenseDate: '2026-12-05', dateEstimated: false, category: 'CAFE' as const, merchant: '스타벅스' };
 
@@ -50,4 +50,22 @@ describe('photoScanErrorMessage', () => {
 
 test('the photo-scan time limit is 30 seconds', () => {
   expect(PHOTO_SCAN_TIMEOUT_MS).toBe(30_000);
+});
+
+describe('savedNotice', () => {
+  test('a day in the current month only says where it was saved', () => {
+    expect(savedNotice('2026-12-05', '2026-12-08')).toBe('12월 5일 지출로 저장했어요');
+  });
+
+  test('another month in the same year adds where to find it', () => {
+    expect(savedNotice('2026-11-30', '2026-12-08')).toBe(
+      '11월 30일 지출로 저장했어요. 이번 달이 아니라 홈에는 보이지 않아요. 월별 통계에서 볼 수 있어요',
+    );
+  });
+
+  test('another year shows the year too', () => {
+    expect(savedNotice('2025-12-05', '2026-12-08')).toBe(
+      '2025년 12월 5일 지출로 저장했어요. 이번 달이 아니라 홈에는 보이지 않아요. 월별 통계에서 볼 수 있어요',
+    );
+  });
 });

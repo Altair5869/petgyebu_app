@@ -39,7 +39,9 @@ env:
 - scrollUntilVisible: { element: "선택", direction: DOWN, centerElement: true }
 - tapOn: "선택"
 - extendedWaitUntil: { visible: "전체 선택", timeout: 10000 }
+- scrollUntilVisible: { element: "bulka, .*월 .*일 · 카페, 1,000원", direction: DOWN, centerElement: true }
 - tapOn: "bulka, .*월 .*일 · 카페, 1,000원"
+- scrollUntilVisible: { element: "bulkb, .*월 .*일 · 카페, 2,000원", direction: DOWN, centerElement: true }
 - tapOn: "bulkb, .*월 .*일 · 카페, 2,000원"
 - assertVisible: "2건 삭제"
 

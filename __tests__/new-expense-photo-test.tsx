@@ -344,6 +344,46 @@ describe('after saving a photo item', () => {
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 
+  test('while closing, the photo button is locked and edits are ignored', async () => {
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByRole('button', { name: '사진으로 채우기' })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '999');
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('5,600');
+    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
+  });
+
+  test('editing the form or starting a new scan clears the saved message', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '100');
+    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
+    await fireEvent.changeText(screen.getByLabelText('메모'), '');
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('2건을 모두 저장했어요')).toBeTruthy();
+  });
+
+  test('a new scan after a middle save clears its message', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [item1, item2] });
+    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
+    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
+    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
+  });
+
   test('leaving before the delay does not navigate later', async () => {
     const view = await render(<NewExpenseScreen />);
     await pickAlbum();

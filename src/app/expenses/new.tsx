@@ -100,6 +100,7 @@ export default function NewExpenseScreen() {
         // Every item of the photo is saved: say so, then close.
         setSavedIndexes(saved);
         setSavedMessage(selected.total > 1 ? `${selected.total}건을 모두 저장했어요` : notice);
+        setDateEstimated(false);
         setFinishing(true);
         setSaving(false);
         closeTimer.current = setTimeout(() => router.back(), PHOTO_SAVE_DONE_DELAY_MS);
@@ -145,7 +146,7 @@ export default function NewExpenseScreen() {
               setFormError(null);
             }}
             savedIndexes={savedIndexes}
-            disabled={saving}
+            disabled={saving || finishing}
             onScanningChange={setScanning}
             onNewScan={() => {
               setSelected(null);
@@ -157,6 +158,8 @@ export default function NewExpenseScreen() {
           <ExpenseForm
             value={draft}
             onChange={(update, field) => {
+              // Everything is saved and the screen is about to close: edits would be lost anyway.
+              if (finishing) return;
               clearError(field);
               setSavedMessage(null);
               if (field === 'expenseDate') setDateEstimated(false);
@@ -170,11 +173,10 @@ export default function NewExpenseScreen() {
           />
         </ScrollView>
         <View style={styles.footer}>
-          {savedMessage && (
-            <Text accessibilityLiveRegion="polite" style={styles.saved}>
-              {savedMessage}
-            </Text>
-          )}
+          {/* Always mounted so a web screen reader announces the new text (aria-live reads changes, not inserts). */}
+          <Text accessibilityLiveRegion="polite" style={savedMessage ? styles.saved : styles.hidden}>
+            {savedMessage ?? ''}
+          </Text>
           {formError && <Text style={styles.error}>{formError}</Text>}
           <Button
             label="저장"
@@ -194,5 +196,6 @@ const styles = StyleSheet.create({
   form: { ...contentWidth, padding: 24, gap: 24 },
   error: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.danger },
   saved: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.primary },
+  hidden: { height: 0 },
   footer: { ...contentWidth, paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16, gap: 8 },
 });

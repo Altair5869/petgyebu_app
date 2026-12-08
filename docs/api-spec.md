@@ -25,7 +25,7 @@
 | 월 경계 | `Asia/Seoul` 기준 `[월 1일, 다음 달 1일)` |
 | 금액 | 원화 정수, 1 ~ 100,000,000 |
 | 날짜 | `YYYY-MM-DD` |
-| 성공 코드 | 지출 생성 201(같은 `Idempotency-Key` 재시도는 200), 지출 삭제·로그아웃·탈퇴 204(본문 없음), 나머지 200 |
+| 성공 코드 | 지출 생성·묶음 생성 201(같은 `Idempotency-Key` 재시도는 200), 지출 삭제·로그아웃·탈퇴 204(본문 없음), 나머지 200 |
 
 ### 오류 응답 형식
 
@@ -163,6 +163,24 @@
 - 응답 409 `MONTHLY_EXPENSE_LIMIT_EXCEEDED`: `expenseDate`가 속한 달의 지출이 이미 1,000건(사용자별). 같은 키·같은 본문의 재요청(200)은 상한과 관계없이 기존 지출을 돌려준다
 - 응답 400 `INVALID_REQUEST`: 키 형식 오류(field `Idempotency-Key`). 본문 검증이 키 조회보다 먼저다
 
+### POST `/expenses/batch`
+
+사진 결과 여러 건을 한 번에 저장합니다(F-M10). 모두 저장되거나 하나도 저장되지 않습니다.
+
+- 인증 필요(`Authorization: Bearer`)
+- 헤더 `Idempotency-Key`(선택, UUID): 앱은 항상 보냅니다. 같은 묶음의 재시도에는 같은 키를, 항목 값이 바뀌면 새 키를 보냅니다.
+- 요청: `{ "expenses": [ { "amount", "expenseDate", "category"?, "memo"? }, ... ] }`
+  - 1~20건. 각 항목 규칙은 `POST /expenses`와 같습니다.
+  - 비었거나 21건 이상이면 400 `INVALID_REQUEST`(field `expenses`)입니다.
+  - 항목이 `null`이면 400 `INVALID_REQUEST`(field `expenses[i]`)입니다.
+  - 항목 값 오류는 field `expenses[i].<필드>`입니다(i는 0부터).
+- 응답 201: `{ "expenses": [ 지출 객체, ... ] }`. 요청 순서와 같습니다.
+- 응답 200: 같은 사용자·같은 키·같은 본문(정규화 후)의 재요청입니다. 새로 저장하지 않고 기존 지출을 같은 순서로 돌려줍니다.
+- 응답 409 `IDEMPOTENCY_KEY_REUSED`: 같은 키에 항목 수나 내용이 다른 본문입니다. 앞 n건만 보낸 재요청도 여기에 해당합니다.
+- 응답 409 `MONTHLY_EXPENSE_LIMIT_EXCEEDED`: 저장하면 어느 달이든 지출이 1,000건을 넘습니다. 아무것도 저장하지 않습니다. 같은 키·같은 본문의 재요청(200)은 상한과 관계없이 기존 지출을 돌려줍니다.
+- 응답 400 `INVALID_REQUEST`: 키 형식 오류(field `Idempotency-Key`). 본문 검증이 키 조회보다 먼저입니다.
+- 원자성: 한 건이라도 실패하면 전체를 저장하지 않습니다. 탈퇴와 겹쳐 외래키 위반이 나면 401 `UNAUTHORIZED`입니다.
+
 ### GET `/months/{month}/expenses?limit=20&cursor=...`
 
 - `limit`: 기본 20, 1~50 밖이면 400 `INVALID_REQUEST`(보정하지 않음)
@@ -208,6 +226,7 @@
   - 연도가 없는 날짜는 오늘 기준 가장 가까운 과거 날짜로 정하고, 날짜를 못 읽었으면 오늘입니다.
 - 응답 429 `PHOTO_SCAN_LIMIT_EXCEEDED`: 사용자별 하루(서울 날짜 기준) 한도 초과. 기본 30회이며 실패한 호출도 1회로 셉니다.
 - 응답 503 `PHOTO_SCAN_UNAVAILABLE`: Anthropic 장애·시간 초과·API 키 미설정·응답 해석 실패.
+- 앱은 결과가 2건 이상이면 체크 목록을 보이고, 고른 건을 `POST /expenses/batch`로 한 번에 저장합니다. 1건이면 `POST /expenses`를 씁니다.
 - 처리 순서: 입력 검증(400) → 하루 한도 확인(429) → Anthropic 호출. 검증에 실패한 요청은 Anthropic을 부르지 않고 횟수도 세지 않습니다.
 - 시간 제한: 서버는 Anthropic 호출을 20초 안에 끝내고, 앱은 이 API만 30초로 기다립니다(나머지 API는 10초).
 - 사진·base64·인식 결과·API 키는 저장하거나 로그에 남기지 않습니다. 메모리에서만 처리합니다.

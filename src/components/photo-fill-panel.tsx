@@ -1,30 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { PhotoScanItem } from '@/api/types';
 import { Button } from '@/components/button';
 import { PHOTO_PICKER_AVAILABLE, pickPhoto, type PhotoSource } from '@/lib/photo-picker';
 import { hasSeenPhotoNotice, markPhotoNoticeSeen } from '@/lib/photo-notice';
-import { photoScanErrorMessage, scanItemLabel } from '@/lib/photo-scan';
+import { photoScanErrorMessage } from '@/lib/photo-scan';
 import { useSession } from '@/session/session-provider';
 import { colors, fonts } from '@/theme';
 
 type Step = 'idle' | 'notice' | 'choose' | 'picking' | 'scanning';
 
 type Props = {
-  // `total` is how many items the photo held, so the screen knows whether to stay after saving.
-  onFill: (item: PhotoScanItem, index: number, total: number) => void;
-  savedIndexes: ReadonlySet<number>;
+  // The photo held exactly one item: it goes straight into the form.
+  onFill: (item: PhotoScanItem) => void;
+  // The photo held several items: the screen lists them for one batch save.
+  onResults: (items: PhotoScanItem[]) => void;
   disabled: boolean;
   onScanningChange: (scanning: boolean) => void;
   // A new photo was picked: the previous results no longer apply.
   onNewScan: () => void;
 };
 
-export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChange, onNewScan }: Props) {
+export function PhotoFillPanel({ onFill, onResults, disabled, onScanningChange, onNewScan }: Props) {
   const { api } = useSession();
   const [step, setStep] = useState<Step>('idle');
-  const [items, setItems] = useState<PhotoScanItem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const mounted = useRef(true);
   // Each scan gets an id; cancelling bumps it so a late response from the older scan is ignored.
@@ -75,21 +75,18 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         onScanningChange(false);
         return;
       }
-      setItems([]);
       setMessage(null);
       setStep('scanning');
       onNewScan();
       const result = await api.scanExpensePhoto(photo.base64, photo.mediaType);
       if (!mounted.current || id !== scanId.current) return;
-      setItems(result.items);
       if (result.items.length === 0) setMessage('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
       else if (result.items.length === 1) {
         setMessage('사진에서 가져왔어요. 맞는지 확인해 주세요');
-        onFill(result.items[0], 0, 1);
-      }
+        onFill(result.items[0]);
+      } else onResults(result.items);
     } catch (e) {
       if (!mounted.current || id !== scanId.current) return;
-      setItems([]);
       setMessage(photoScanErrorMessage(e));
     }
     setStep('idle');
@@ -125,22 +122,6 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
         </View>
       )}
       {message && <Text style={styles.text}>{message}</Text>}
-      {items.length > 1 &&
-        items.map((item, index) => {
-          const saved = savedIndexes.has(index);
-          return (
-            <Pressable
-              key={index}
-              accessibilityRole="button"
-              accessibilityLabel={saved ? `${scanItemLabel(item)}, 저장됨` : scanItemLabel(item)}
-              disabled={disabled || busy || saved}
-              onPress={() => onFill(item, index, items.length)}
-              style={styles.row}>
-              <Text style={styles.text}>{scanItemLabel(item)}</Text>
-              {saved && <Text style={styles.saved}>저장됨</Text>}
-            </Pressable>
-          );
-        })}
     </View>
   );
 }
@@ -148,16 +129,5 @@ export function PhotoFillPanel({ onFill, savedIndexes, disabled, onScanningChang
 const styles = StyleSheet.create({
   panel: { gap: 12 },
   box: { gap: 8, padding: 16, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
   text: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.text },
-  saved: { fontFamily: fonts.bold, fontSize: 13, color: colors.primary },
 });

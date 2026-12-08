@@ -224,6 +224,10 @@ export function createApiClient({ baseUrl, tokenStore, onSessionExpired }: ApiCl
     // The same key makes a retried save record once on the server.
     createExpense: (body: NewExpense, idempotencyKey: string) =>
       request<Expense>('POST', '/expenses', body, { 'Idempotency-Key': idempotencyKey }),
+    // One request saves all rows or none; the same key makes a retry record once.
+    createExpenses: async (body: NewExpense[], idempotencyKey: string) =>
+      (await request<{ expenses: Expense[] }>('POST', '/expenses/batch', { expenses: body }, { 'Idempotency-Key': idempotencyKey }))
+        .expenses,
     scanExpensePhoto: (image: string, mediaType: 'image/jpeg' | 'image/png') =>
       request<PhotoScanResult>('POST', '/expenses/photo-scan', { image, mediaType }, undefined, PHOTO_SCAN_TIMEOUT_MS),
     getExpense: (id: number) => request<Expense>('GET', `/expenses/${id}`),

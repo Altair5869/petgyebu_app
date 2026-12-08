@@ -791,3 +791,22 @@ describe('session end races', () => {
     await expect(api.deleteMe()).resolves.toBeUndefined();
   });
 });
+
+test('createExpenses posts the list to /expenses/batch with the key and returns expenses', async () => {
+  let seen: { url: string; method?: string; body?: unknown; key?: string } = { url: '' };
+  const saved = [{ id: 1 }, { id: 2 }];
+  handler = (url, init) => {
+    seen = {
+      url,
+      method: init.method,
+      body: JSON.parse(init.body as string),
+      key: (init.headers as Record<string, string>)['Idempotency-Key'],
+    };
+    return jsonResponse(201, { expenses: saved });
+  };
+  const { api } = setup();
+  const body = [{ amount: 1, expenseDate: '2026-10-01', category: 'OTHER' as const, memo: null }];
+
+  await expect(api.createExpenses(body, 'k9')).resolves.toEqual(saved);
+  expect(seen).toEqual({ url: `${BASE}/expenses/batch`, method: 'POST', body: { expenses: body }, key: 'k9' });
+});

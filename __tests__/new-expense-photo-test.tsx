@@ -1,16 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import { ApiError } from '@/api/client';
+import { ApiError, RequestTimeoutError } from '@/api/client';
 import NewExpenseScreen from '@/app/expenses/new';
 import { PhotoFillPanel } from '@/components/photo-fill-panel';
 
-const mockApi = { createExpense: jest.fn(), scanExpensePhoto: jest.fn() };
+const mockApi = { createExpense: jest.fn(), createExpenses: jest.fn(), scanExpensePhoto: jest.fn() };
+let mockKeyCount = 0;
 const mockPickPhoto = jest.fn();
 const mockHasSeen = jest.fn();
 const mockMarkSeen = jest.fn();
 
-jest.mock('expo-crypto', () => ({ randomUUID: () => 'k1' }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => `k${++mockKeyCount}` }));
 jest.mock('@/session/session-provider', () => ({ useSession: () => ({ api: mockApi }) }));
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() } }));
 jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
@@ -51,6 +52,8 @@ const DATE_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜�
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockKeyCount = 0;
+  mockApi.createExpenses.mockImplementation(async (body: { expenseDate: string }[]) => body.map((b, i) => ({ id: i, ...b })));
   mockApi.createExpense.mockResolvedValue({ id: 1 });
   mockHasSeen.mockResolvedValue(true);
   mockMarkSeen.mockResolvedValue(undefined);
@@ -104,20 +107,6 @@ test('one result fills the form and saving goes back', async () => {
   expect(await screen.findByText(/12월 5일 지출로 저장했어요/)).toBeTruthy();
 });
 
-test('several results: pick one, save keeps the screen and marks it saved', async () => {
-  mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
-  await render(<NewExpenseScreen />);
-  await pickAlbum();
-  const second = await screen.findByLabelText('12월 4일, 김밥천국, 12,000원');
-  expect(screen.getByLabelText('12월 5일, 스타벅스, 5,600원')).toBeTruthy();
-  await fireEvent.press(second);
-  expect(screen.getByLabelText('지출 금액').props.value).toBe('12,000');
-  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-  expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
-  expect(router.back).not.toHaveBeenCalled();
-  expect(screen.getByText('저장됨')).toBeTruthy();
-  expect(screen.getByLabelText('지출 금액').props.value).toBe('');
-});
 
 test.each([
   ['zero items', Promise.resolve({ items: [] }), '사진에서 지출을 찾지 못했어요. 직접 입력해 주세요'],
@@ -169,26 +158,6 @@ test('no loading text while the picker is open or after cancelling', async () =>
   expect(screen.queryByText('사진을 읽고 있어요')).toBeNull();
 });
 
-test('a new scan clears saved marks and the selection', async () => {
-  mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
-  await render(<NewExpenseScreen />);
-  await pickAlbum();
-  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-  expect(screen.getByText('저장됨')).toBeTruthy();
-  // Scenario A: a second two-item photo starts without marks.
-  await pickAlbum();
-  await screen.findByLabelText('12월 4일, 김밥천국, 12,000원');
-  expect(screen.queryByText('저장됨')).toBeNull();
-  // Scenario B: select one, then a failed scan; saving by hand goes back.
-  await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
-  mockApi.scanExpensePhoto.mockRejectedValue(new ApiError(503, 'PHOTO_SCAN_UNAVAILABLE'));
-  await pickAlbum();
-  await screen.findByText('지금은 사진을 읽을 수 없어요. 직접 입력해 주세요');
-  await fireEvent.changeText(screen.getByLabelText('지출 금액'), '900');
-  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-  expect(router.back).toHaveBeenCalledTimes(1);
-});
 
 test('panel ignores a response that arrives after unmount', async () => {
   let resolve!: (v: unknown) => void;
@@ -200,7 +169,7 @@ test('panel ignores a response that arrives after unmount', async () => {
       onFill={onFill}
       onNewScan={jest.fn()}
       onScanningChange={onScanningChange}
-      savedIndexes={new Set()}
+      onResults={jest.fn()}
       disabled={false}
     />,
   );
@@ -222,17 +191,6 @@ test('a failing notice save still lets the user pick a source', async () => {
   expect(await screen.findByRole('button', { name: '앨범에서 고르기' })).toBeTruthy();
 });
 
-test('a saved result cannot be pressed again and says so in its label', async () => {
-  mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
-  await render(<NewExpenseScreen />);
-  await pickAlbum();
-  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-  const saved = screen.getByLabelText('12월 5일, 스타벅스, 5,600원, 저장됨');
-  expect(saved.props.accessibilityState?.disabled ?? saved.props.disabled).toBeTruthy();
-  await fireEvent.press(saved);
-  expect(screen.getByLabelText('지출 금액').props.value).toBe('');
-});
 
 test('cancelling a scan returns to idle, keeps inputs and ignores the late response', async () => {
   let resolve!: (v: unknown) => void;
@@ -272,17 +230,15 @@ test('a date read with its year shows no hint', async () => {
   expect(screen.queryByText(DATE_HINT)).toBeNull();
 });
 
-test('picking another item replaces the hint, and saving clears it', async () => {
+test('editing an estimated row shows the hint, and applying clears it', async () => {
   mockApi.scanExpensePhoto.mockResolvedValue({ items: [{ ...item1, dateEstimated: true }, item2] });
   await render(<NewExpenseScreen />);
   await pickAlbum();
-  await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-  expect(screen.getByText(DATE_HINT)).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
+  await screen.findAllByRole('checkbox');
   expect(screen.queryByText(DATE_HINT)).toBeNull();
-  await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원'));
-  await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-  expect(mockApi.createExpense).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByLabelText('12월 5일, 스타벅스, 5,600원, 카페, 날짜 추정 고치기'));
+  expect(screen.getByText(DATE_HINT)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
   expect(screen.queryByText(DATE_HINT)).toBeNull();
 });
 
@@ -325,24 +281,6 @@ describe('after saving a photo item', () => {
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 
-  test('several results: each save says where, and the last one finishes', async () => {
-    mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
-    await render(<NewExpenseScreen />);
-    await pickAlbum();
-    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
-    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
-    expect(router.back).not.toHaveBeenCalled();
-
-    await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
-    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(screen.getByText('2건을 모두 저장했어요')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '저장' })).toBeDisabled();
-    await act(async () => jest.advanceTimersByTime(ALL_DONE_DELAY_MS));
-    expect(router.back).toHaveBeenCalledTimes(1);
-  });
 
   test('while closing, the photo button is locked and edits are ignored', async () => {
     await render(<NewExpenseScreen />);
@@ -355,34 +293,7 @@ describe('after saving a photo item', () => {
     expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
   });
 
-  test('editing the form or starting a new scan clears the saved message', async () => {
-    mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
-    await render(<NewExpenseScreen />);
-    await pickAlbum();
-    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '100');
-    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('12월 4일, 김밥천국, 12,000원'));
-    await fireEvent.changeText(screen.getByLabelText('메모'), '');
-    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(screen.getByText('2건을 모두 저장했어요')).toBeTruthy();
-  });
-
-  test('a new scan after a middle save clears its message', async () => {
-    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [item1, item2] });
-    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [] });
-    await render(<NewExpenseScreen />);
-    await pickAlbum();
-    await fireEvent.press(await screen.findByLabelText('12월 5일, 스타벅스, 5,600원'));
-    await fireEvent.press(screen.getByRole('button', { name: '저장' }));
-    expect(screen.getByText('12월 5일 지출로 저장했어요')).toBeTruthy();
-    await pickAlbum();
-    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
-    expect(screen.queryByText('12월 5일 지출로 저장했어요')).toBeNull();
-  });
 
   test('leaving before the delay does not navigate later', async () => {
     const view = await render(<NewExpenseScreen />);
@@ -402,4 +313,216 @@ test('a typed-in expense still goes back right away', async () => {
   await fireEvent.press(screen.getByRole('button', { name: '저장' }));
   expect(router.back).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/지출로 저장했어요/)).toBeNull();
+});
+
+describe('several results as a checklist', () => {
+  const item3 = { amount: 3000, expenseDate: '2026-12-03', dateEstimated: false, category: null, merchant: null };
+  const L1 = '12월 5일, 스타벅스, 5,600원, 카페';
+  beforeEach(() => mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2, item3] }));
+
+  async function listed() {
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+  }
+
+  test('shows every row checked, the batch button, no save button and an empty form', async () => {
+    await listed();
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes).toHaveLength(3);
+    boxes.forEach((b) => expect(b.props.accessibilityState.checked).toBe(true));
+    expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+  });
+
+  test('unchecking a row saves only the checked ones, in order', async () => {
+    await listed();
+    await fireEvent.press(screen.getAllByRole('checkbox')[1]);
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 2건 저장' }));
+    expect(mockApi.createExpenses).toHaveBeenCalledWith(
+      [
+        { amount: 5600, expenseDate: '2026-12-05', category: 'CAFE', memo: '스타벅스' },
+        { amount: 3000, expenseDate: '2026-12-03', category: 'OTHER', memo: null },
+      ],
+      'k1',
+    );
+    expect(mockApi.createExpense).not.toHaveBeenCalled();
+  });
+
+  test('editing: apply updates the row and the saved body', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('5,600');
+    expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '9000');
+    await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
+    expect(screen.getByLabelText('12월 5일, 스타벅스, 9,000원, 카페')).toBeTruthy();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses.mock.calls[0][0][0].amount).toBe(9000);
+  });
+
+  test('the form shows only while a row is edited, with that row values', async () => {
+    await listed();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('5,600');
+    await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+  });
+
+  test('typed input does not come back after the list is replaced by an empty scan', async () => {
+    await render(<NewExpenseScreen />);
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '100');
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+  });
+
+  test('a one-item photo value does not come back after a list and an empty scan', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [item1] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+  });
+
+  test('a new scan during an edit drops the edited value', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
+  });
+
+  test('editing: cancel keeps the row as it was', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '9000');
+    await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+    expect(screen.getByLabelText(L1)).toBeTruthy();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
+  });
+
+  test('editing: an invalid amount cannot be applied, and the batch save is blocked', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '');
+    await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
+    expect(screen.getByRole('button', { name: '목록에 반영' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '선택한 3건 저장' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses).not.toHaveBeenCalled();
+  });
+
+  test('unchecking the row being edited ends the edit', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 2건 저장' }));
+    expect(mockApi.createExpenses.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  test('a new scan clears the list', async () => {
+    await listed();
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
+  });
+
+  test('a failed save keeps the list; retrying reuses the key, a changed value gets a new one', async () => {
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await listed();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(await screen.findByText(/저장됐는지 확인하지 못했어요/)).toBeTruthy();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses.mock.calls[1][1]).toBe(mockApi.createExpenses.mock.calls[0][1]);
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '9000');
+    await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses.mock.calls[2][1]).not.toBe(mockApi.createExpenses.mock.calls[0][1]);
+  });
+
+  test('a rescan after a timeout keeps the key for the same items', async () => {
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await listed();
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    await screen.findByText(/저장됐는지 확인하지 못했어요/);
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    expect(mockApi.createExpenses).toHaveBeenCalledTimes(2);
+    expect(mockApi.createExpenses.mock.calls[1][1]).toBe(mockApi.createExpenses.mock.calls[0][1]);
+  });
+
+  test('the batch save button is disabled while a scan is in flight', async () => {
+    await listed();
+    mockPickPhoto.mockReturnValue(new Promise(() => {}));
+    await pickAlbum();
+    expect(screen.getByRole('button', { name: '선택한 3건 저장' })).toBeDisabled();
+  });
+
+  test('a server error names the on-screen row even with an unchecked first row', async () => {
+    await listed();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    mockApi.createExpenses.mockRejectedValueOnce(new ApiError(400, 'INVALID_REQUEST', [{ field: 'expenses[0].amount', message: 'x' }]));
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 2건 저장' }));
+    expect(await screen.findByText('2번째 지출의 값을 확인해 주세요')).toBeTruthy();
+  });
+
+  test('toggling a row clears the save error', async () => {
+    await listed();
+    mockApi.createExpenses.mockRejectedValueOnce(new RequestTimeoutError());
+    await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+    await screen.findByText(/저장됐는지 확인하지 못했어요/);
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    expect(screen.queryByText(/저장됐는지 확인하지 못했어요/)).toBeNull();
+  });
+
+  describe('on success', () => {
+    beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-08T03:00:00Z') }));
+    afterEach(() => jest.useRealTimers());
+
+    test('says how many were saved, locks, then goes back after the delay', async () => {
+      await listed();
+      await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
+      expect(await screen.findByText('3건을 저장했어요')).toBeTruthy();
+      expect(screen.getAllByRole('checkbox')[0].props.accessibilityState.disabled).toBe(true);
+      expect(router.back).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(1500));
+      expect(router.back).toHaveBeenCalledTimes(1);
+    });
+
+    test('leaving before the delay does not navigate later', async () => {
+      mockApi.scanExpensePhoto.mockResolvedValue({ items: [item1, item2] });
+      const view = await render(<NewExpenseScreen />);
+      await pickAlbum();
+      await fireEvent.press(await screen.findByRole('button', { name: '선택한 2건 저장' }));
+      await view.unmount();
+      await act(async () => jest.advanceTimersByTime(1500));
+      expect(router.back).not.toHaveBeenCalled();
+    });
+  });
 });

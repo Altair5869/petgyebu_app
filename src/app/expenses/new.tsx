@@ -175,6 +175,17 @@ export default function NewExpenseScreen() {
 
   const listing = rows.length > 0;
   const editing = editingIndex !== null;
+  // With a checklist the form only exists to edit one row.
+  const showForm = !listing || editing;
+  const formY = useRef(0);
+  function scrollToForm(y: number) {
+    formY.current = y;
+    if (listing) scrollRef.current?.scrollTo({ y, animated: true });
+  }
+  // Switching rows keeps the form mounted: bring it into view again.
+  useEffect(() => {
+    if (editingIndex !== null) scrollRef.current?.scrollTo({ y: formY.current, animated: true });
+  }, [editingIndex, scrollRef]);
   const editValid = amount.ok && memo.ok;
 
   return (
@@ -202,6 +213,8 @@ export default function NewExpenseScreen() {
             }}
             onResults={(items) => {
               setRows(batchRowsFrom(items));
+              resetDraft();
+              setFromPhoto(false);
               setSavedMessage(null);
               setFormError(null);
             }}
@@ -210,6 +223,7 @@ export default function NewExpenseScreen() {
             onNewScan={() => {
               setFromPhoto(false);
               setRows([]);
+              if (editingIndex !== null) resetDraft();
               setEditingIndex(null);
               batchAttempt.current = null;
               setDateEstimated(false);
@@ -227,6 +241,8 @@ export default function NewExpenseScreen() {
               onSave={() => void saveBatch()}
             />
           )}
+          {showForm && (
+            <View onLayout={(e) => scrollToForm(e.nativeEvent.layout.y)}>
           <ExpenseForm
             value={draft}
             onChange={(update, field) => {
@@ -243,6 +259,8 @@ export default function NewExpenseScreen() {
             memoFocus={lastField}
             dateHint={dateEstimated ? DATE_ESTIMATED_HINT : null}
           />
+            </View>
+          )}
         </ScrollView>
         <View style={styles.footer}>
           {/* Always mounted so a web screen reader announces the new text (aria-live reads changes, not inserts). */}

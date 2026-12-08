@@ -332,7 +332,7 @@ describe('several results as a checklist', () => {
     expect(boxes).toHaveLength(3);
     boxes.forEach((b) => expect(b.props.accessibilityState.checked).toBe(true));
     expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
-    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
   });
 
   test('unchecking a row saves only the checked ones, in order', async () => {
@@ -357,9 +357,56 @@ describe('several results as a checklist', () => {
     await fireEvent.changeText(screen.getByLabelText('지출 금액'), '9000');
     await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
     expect(screen.getByLabelText('12월 5일, 스타벅스, 9,000원, 카페')).toBeTruthy();
-    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '선택한 3건 저장' }));
     expect(mockApi.createExpenses.mock.calls[0][0][0].amount).toBe(9000);
+  });
+
+  test('the form shows only while a row is edited, with that row values', async () => {
+    await listed();
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('5,600');
+    await fireEvent.press(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    await fireEvent.press(screen.getByRole('button', { name: '목록에 반영' }));
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
+  });
+
+  test('typed input does not come back after the list is replaced by an empty scan', async () => {
+    await render(<NewExpenseScreen />);
+    await fireEvent.changeText(screen.getByLabelText('지출 금액'), '100');
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+  });
+
+  test('a one-item photo value does not come back after a list and an empty scan', async () => {
+    mockApi.scanExpensePhoto.mockResolvedValueOnce({ items: [item1] });
+    await render(<NewExpenseScreen />);
+    await pickAlbum();
+    await screen.findByText('사진에서 가져왔어요. 맞는지 확인해 주세요');
+    await pickAlbum();
+    await screen.findByRole('button', { name: '선택한 3건 저장' });
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+  });
+
+  test('a new scan during an edit drops the edited value', async () => {
+    await listed();
+    await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
+    mockApi.scanExpensePhoto.mockResolvedValue({ items: [] });
+    await pickAlbum();
+    await screen.findByText('사진에서 지출을 찾지 못했어요. 직접 입력해 주세요');
+    expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
+    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.getByRole('button', { name: '저장' })).toBeTruthy();
   });
 
   test('editing: cancel keeps the row as it was', async () => {
@@ -368,7 +415,7 @@ describe('several results as a checklist', () => {
     await fireEvent.changeText(screen.getByLabelText('지출 금액'), '9000');
     await fireEvent.press(screen.getByRole('button', { name: '취소' }));
     expect(screen.getByLabelText(L1)).toBeTruthy();
-    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
     expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
   });
 
@@ -388,7 +435,7 @@ describe('several results as a checklist', () => {
     await fireEvent.press(screen.getByLabelText(`${L1} 고치기`));
     await fireEvent.press(screen.getAllByRole('checkbox')[0]);
     expect(screen.queryByRole('button', { name: '목록에 반영' })).toBeNull();
-    expect(screen.getByLabelText('지출 금액').props.value).toBe('');
+    expect(screen.queryByLabelText('지출 금액')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '선택한 2건 저장' }));
     expect(mockApi.createExpenses.mock.calls[0][0]).toHaveLength(2);
   });

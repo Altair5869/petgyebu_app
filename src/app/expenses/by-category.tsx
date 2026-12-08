@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import type { ExpenseCategory } from '@/api/types';
@@ -48,6 +48,11 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
     reloadGoals();
     reloadList();
   }, [reloadStats, reloadGoals, reloadList]);
+
+  const reloadLatest = useRef(reload);
+  useEffect(() => {
+    reloadLatest.current = reload;
+  });
 
   // Runs on first display and on every return from the edit screen.
   useFocusEffect(reload);
@@ -129,7 +134,7 @@ function CategoryExpenses({ month, category }: { month: string; category: Expens
     <BulkDeleteFooter
       bulk={bulk}
       ids={list.items.map((item) => item.id)}
-      onDelete={() => void bulk.deleteSelected(reload)}
+      onDelete={() => void bulk.deleteSelected(() => reloadLatest.current())}
     />
     </View>
   );

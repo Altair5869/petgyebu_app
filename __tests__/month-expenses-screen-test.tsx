@@ -681,6 +681,26 @@ describe('bulk delete', () => {
     screen.getByRole('button', { name: '1건 삭제' });
   });
 
+  test('a delete answered after the month changed neither reloads the old month nor reports success', async () => {
+    mockConfirm.mockResolvedValue(true);
+    let resolveDelete: (v: { deletedCount: number }) => void = () => {};
+    mockApi.deleteExpenses.mockReturnValue(new Promise((r) => (resolveDelete = r)));
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+    await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+    await waitFor(() => expect(mockApi.deleteExpenses).toHaveBeenCalled());
+    const prev = previousMonth(currentMonth());
+    await fireEvent.press(screen.getByRole('button', { name: '이전 달' }));
+    await screen.findByText(monthTitle(prev));
+    await screen.findByText('26,000원');
+
+    await act(async () => resolveDelete({ deletedCount: 1 }));
+
+    expect(screen.queryByText('1건을 삭제했어요')).toBeNull();
+    expect(mockApi.getMonthStats).toHaveBeenLastCalledWith(prev);
+    screen.getByText('26,000원');
+  });
+
   test('pressing a row while selecting only toggles it', async () => {
     await openSelecting();
     await fireEvent.press(screen.getAllByRole('checkbox')[0]);

@@ -97,11 +97,15 @@ export default function MonthStatsScreen() {
     reloadDay();
   };
   // After a delete every data set is refreshed, whichever tab is shown.
-  const deleteSelected = () =>
-    bulk.deleteSelected(() => {
+  // Read through a ref: the month or day may have changed while the request was in flight.
+  const reloadAll = useRef(() => {});
+  useEffect(() => {
+    reloadAll.current = () => {
       reload();
       reloadCalendar();
-    });
+    };
+  });
+  const deleteSelected = () => bulk.deleteSelected(() => reloadAll.current());
 
   // Both tabs stay mounted so switching keeps each one's data and scroll position.
   // A tab reloads only when its data is from before the screen was last left, or for another month or day.

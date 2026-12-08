@@ -1,3 +1,4 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SelectionBar } from '@/components/selection-bar';
@@ -27,7 +28,7 @@ export function BulkDeleteFooter({ bulk, ids, onDelete }: { bulk: Bulk; ids: num
   if (!active && !message) return null;
   const allSelected = ids.length > 0 && ids.slice(0, MAX_BATCH_DELETE).every((id) => selected.has(id));
   return (
-    <View>
+    <SafeAreaView edges={['bottom']} style={styles.footer}>
       {message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
       {active && (
         <SelectionBar
@@ -41,11 +42,12 @@ export function BulkDeleteFooter({ bulk, ids, onDelete }: { bulk: Bulk; ids: num
           onDelete={onDelete}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  footer: { backgroundColor: colors.surface },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: 18, fontFamily: fonts.bold, color: colors.text },
   select: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },

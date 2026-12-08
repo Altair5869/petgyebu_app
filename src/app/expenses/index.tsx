@@ -6,11 +6,13 @@ import type { ExpenseCategory } from '@/api/types';
 import { Button } from '@/components/button';
 import { CategoryBreakdown } from '@/components/category-breakdown';
 import { CategoryGoalsCard } from '@/components/category-goals-card';
+import { BulkDeleteFooter, SectionTitleRow } from '@/components/bulk-delete-area';
 import { ExpenseRow } from '@/components/expense-row';
 import { MonthCalendar } from '@/components/month-calendar';
 import { MonthNavigator } from '@/components/month-navigator';
 import { MonthSummaryCard } from '@/components/month-summary-card';
 import { useCategoryGoals } from '@/hooks/use-category-goals';
+import { useExpenseBulkDelete } from '@/hooks/use-expense-bulk-delete';
 import { useDailyTotals } from '@/hooks/use-daily-totals';
 import { useMonthExpenses } from '@/hooks/use-month-expenses';
 import { useMonthStats } from '@/hooks/use-month-stats';
@@ -48,6 +50,8 @@ function Tabs({ view, onChange }: { view: StatsTab; onChange: (view: StatsTab) =
 
 export default function MonthStatsScreen() {
   const { api } = useSession();
+  const bulk = useExpenseBulkDelete(api);
+  const { cancel: cancelSelection } = bulk;
   const { month: monthParam } = useLocalSearchParams<{ month?: string }>();
   const paramMonth = parseMonthParam(monthParam);
   const [month, setMonthState] = useState(paramMonth ?? currentMonth());
@@ -56,6 +60,7 @@ export default function MonthStatsScreen() {
   // The calendar's day. Its default is decided when the month is set, so it stays past midnight.
   const [selectedDay, setSelectedDay] = useState(() => initialSelectedDay(month));
   const setMonth = (next: string) => {
+    cancelSelection();
     setMonthState(next);
     setSelectedDay(initialSelectedDay(next));
   };
@@ -91,6 +96,12 @@ export default function MonthStatsScreen() {
     reloadTotals();
     reloadDay();
   };
+  // After a delete every data set is refreshed, whichever tab is shown.
+  const deleteSelected = () =>
+    bulk.deleteSelected(() => {
+      reload();
+      reloadCalendar();
+    });
 
   // Both tabs stay mounted so switching keeps each one's data and scroll position.
   // A tab reloads only when its data is from before the screen was last left, or for another month or day.
@@ -120,8 +131,11 @@ export default function MonthStatsScreen() {
     focusCount.current += 1;
   }, []));
   useFocusEffect(useCallback(() => loadTab(view), [loadTab, view]));
+  // Leaving the screen ends selection mode.
+  useFocusEffect(useCallback(() => cancelSelection, [cancelSelection]));
   // Start the load in the same update as the switch, so a stale tab never shows its old data.
   const changeView = (next: StatsTab) => {
+    cancelSelection();
     loadTab(next);
     setView(next);
   };
@@ -166,6 +180,10 @@ export default function MonthStatsScreen() {
     ) : undefined;
 
   const calendarShown = view === 'calendar';
+  // Selection applies to the list that is showing; the other tab's rows stay plain.
+  const rowSelection = (shown: boolean, id: number) =>
+    shown && bulk.active ? { checked: bulk.selected.has(id), onToggle: () => bulk.toggle(id) } : undefined;
+  const visibleIds = (calendarShown ? day.items : list.items).map((item) => item.id);
   const calendarFailed = totals.status === 'error';
   const readyTotals = !calendarFailed && totals.status === 'ready' && totals.totals?.month === month ? totals.totals : null;
   const dayReady = readyTotals !== null && day.status === 'ready';
@@ -179,7 +197,10 @@ export default function MonthStatsScreen() {
       contentContainerStyle={styles.content}
       data={dayReady ? day.items : []}
       keyExtractor={(item) => String(item.id)}
-      renderItem={({ item }) => <ExpenseRow expense={item} onPress={() => openExpense(item.id)} />}
+      renderItem={({ item }) => (
+        <ExpenseRow expense={item} onPress={() => openExpense(item.id)} selection={rowSelection(calendarShown, item.id)} />
+      )}
+      extraData={bulk.selected}
       ItemSeparatorComponent={Separator}
       ListHeaderComponent={
         <View style={styles.header}>
@@ -193,11 +214,16 @@ export default function MonthStatsScreen() {
                 today={todayInSeoul()}
                 amounts={amounts}
                 selected={selectedDay}
-                onSelect={setSelectedDay}
+                onSelect={(day) => {
+                  cancelSelection();
+                  setSelectedDay(day);
+                }}
               />
-              <Text style={styles.section}>
-                {dayAmount === undefined ? formatDay(selectedDay) : `${formatDay(selectedDay)} · ${formatWon(dayAmount)}`}
-              </Text>
+              <SectionTitleRow
+                title={dayAmount === undefined ? formatDay(selectedDay) : `${formatDay(selectedDay)} · ${formatWon(dayAmount)}`}
+                selectable={dayReady && day.items.length > 0 && !bulk.active}
+                onSelect={bulk.start}
+              />
               {day.status === 'error' ? retryState(reloadDay) : !dayReady && <ActivityIndicator color={colors.primary} />}
             </>
           ) : (
@@ -220,7 +246,10 @@ export default function MonthStatsScreen() {
       contentContainerStyle={styles.content}
       data={ready ? list.items : []}
       keyExtractor={(item) => String(item.id)}
-      renderItem={({ item }) => <ExpenseRow expense={item} onPress={() => openExpense(item.id)} />}
+      renderItem={({ item }) => (
+        <ExpenseRow expense={item} onPress={() => openExpense(item.id)} selection={rowSelection(!calendarShown, item.id)} />
+      )}
+      extraData={bulk.selected}
       ItemSeparatorComponent={Separator}
       ListHeaderComponent={
         <View style={styles.header}>
@@ -238,7 +267,7 @@ export default function MonthStatsScreen() {
               />
               <CategoryBreakdown categories={readyStats.categories} onSelect={selectCategory} />
               {month === currentMonth() && <Button label="지출 기록하기" onPress={() => router.push('/expenses/new')} />}
-              <Text style={styles.section}>전체 내역</Text>
+              <SectionTitleRow title="전체 내역" selectable={list.items.length > 0 && !bulk.active} onSelect={bulk.start} />
             </>
           ) : (
             <ActivityIndicator color={colors.primary} style={styles.state} />
@@ -256,6 +285,7 @@ export default function MonthStatsScreen() {
     <View style={styles.screen}>
       {calendarList}
       {monthList}
+      <BulkDeleteFooter bulk={bulk} ids={visibleIds} onDelete={() => void deleteSelected()} />
     </View>
   );
 }

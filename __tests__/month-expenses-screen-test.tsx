@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import MonthStatsScreen from '@/app/expenses';
@@ -37,7 +37,10 @@ const mockApi = {
   getMonthStats: jest.fn(),
   getCategoryGoals: jest.fn(),
   getDailyTotals: jest.fn(),
+  deleteExpenses: jest.fn(),
 };
+const mockConfirm = jest.fn();
+jest.mock('@/lib/confirm', () => ({ confirm: (...args: unknown[]) => mockConfirm(...args) }));
 
 jest.mock('@/session/session-provider', () => ({
   useSession: () => ({ api: mockApi }),
@@ -603,5 +606,113 @@ describe('calendar tab', () => {
 
     await screen.findByText(formatDay(todayInSeoul()));
     expect(mockApi.getDailyTotals).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('bulk delete', () => {
+  const rows = [
+    { id: 1, amount: 1000, expenseDate: `${currentMonth()}-01`, category: 'FOOD', memo: '하나' },
+    { id: 2, amount: 2000, expenseDate: `${currentMonth()}-02`, category: 'FOOD', memo: '둘' },
+  ];
+
+  async function openSelecting() {
+    mockApi.getMonthExpenses.mockResolvedValue({ items: rows, nextCursor: null });
+    await render(<MonthStatsScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: '선택' }));
+  }
+
+  test('shows 선택 only when the list has expenses', async () => {
+    await render(<MonthStatsScreen />);
+    await screen.findByText('26,000원');
+    expect(screen.queryByRole('button', { name: '선택' })).toBeNull();
+  });
+
+  test('deletes the checked rows after confirming, reloads every data set, and says how many', async () => {
+    mockConfirm.mockResolvedValue(true);
+    mockApi.deleteExpenses.mockResolvedValue({ deletedCount: 2 });
+    await openSelecting();
+    expect(screen.queryByRole('button', { name: '선택' })).toBeNull();
+    for (const box of screen.getAllByRole('checkbox')) await fireEvent.press(box);
+    const before = {
+      stats: mockApi.getMonthStats.mock.calls.length,
+      list: mockApi.getMonthExpenses.mock.calls.length,
+      goals: mockApi.getCategoryGoals.mock.calls.length,
+      totals: mockApi.getDailyTotals.mock.calls.length,
+    };
+
+    await fireEvent.press(screen.getByRole('button', { name: '2건 삭제' }));
+
+    await screen.findByText('2건을 삭제했어요');
+    expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: '2건을 삭제할까요?', destructive: true }));
+    expect(mockApi.deleteExpenses).toHaveBeenCalledWith([1, 2]);
+    await waitFor(() => {
+      expect(mockApi.getMonthStats.mock.calls.length).toBeGreaterThan(before.stats);
+      expect(mockApi.getCategoryGoals.mock.calls.length).toBeGreaterThan(before.goals);
+      expect(mockApi.getDailyTotals.mock.calls.length).toBeGreaterThan(before.totals);
+    });
+    // list and the day list (both useMonthExpenses) each reloaded once more
+    expect(mockApi.getMonthExpenses.mock.calls.length).toBeGreaterThanOrEqual(before.list + 2);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    screen.getByRole('button', { name: '선택' });
+  });
+
+  test('declining the confirmation calls nothing and keeps the selection', async () => {
+    mockConfirm.mockResolvedValue(false);
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
+    expect(mockApi.deleteExpenses).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('checkbox')[0].props.accessibilityState?.checked).toBe(true);
+  });
+
+  test('a failed delete keeps the selection and shows the error', async () => {
+    mockConfirm.mockResolvedValue(true);
+    mockApi.deleteExpenses.mockRejectedValue(new TypeError('Network request failed'));
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[1]);
+
+    await fireEvent.press(screen.getByRole('button', { name: '1건 삭제' }));
+
+    await screen.findByText('서버에 연결할 수 없어요. 다시 시도해 주세요.');
+    expect(screen.getAllByRole('checkbox')[1].props.accessibilityState?.checked).toBe(true);
+    screen.getByRole('button', { name: '1건 삭제' });
+  });
+
+  test('pressing a row while selecting only toggles it', async () => {
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('checkbox')[0].props.accessibilityState?.checked).toBe(true);
+  });
+
+  test('changing the month ends selection mode', async () => {
+    await openSelecting();
+    await fireEvent.press(screen.getAllByRole('checkbox')[0]);
+
+    await fireEvent.press(screen.getByRole('button', { name: '이전 달' }));
+
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+    expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+  });
+
+  test('switching tabs ends selection mode', async () => {
+    await openSelecting();
+
+    await fireEvent.press(screen.getByRole('tab', { name: '달력' }));
+
+    expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+  });
+
+  test('leaving the screen ends selection mode', async () => {
+    await openSelecting();
+
+    await act(async () => mockBlur());
+
+    expect(screen.queryByRole('button', { name: '취소' })).toBeNull();
+    await act(async () => mockFocus());
   });
 });

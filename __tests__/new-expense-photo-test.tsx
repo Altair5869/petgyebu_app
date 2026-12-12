@@ -45,7 +45,7 @@ jest.mock('@/lib/photo-notice', () => ({
   markPhotoNoticeSeen: () => mockMarkSeen(),
 }));
 
-const NOTICE = '사진은 지출을 읽기 위해 Anthropic(미국)으로 보내고 저장하지 않아요';
+const NOTICE = '사진은 지출을 읽기 위해 Anthropic(미국)으로 보내요. 펫계부는 저장하지 않고, Anthropic은 30일 안에 지워요';
 const item1 = { amount: 5600, expenseDate: '2026-12-05', dateEstimated: false, category: 'CAFE', merchant: '스타벅스' };
 const item2 = { amount: 12000, expenseDate: '2026-12-04', dateEstimated: false, category: 'FOOD', merchant: '김밥천국' };
 const DATE_HINT = '사진에 연도나 날짜가 없어 추정했어요. 날짜를 확인해 주세요';

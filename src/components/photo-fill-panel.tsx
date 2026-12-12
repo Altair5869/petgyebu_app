@@ -103,7 +103,7 @@ export function PhotoFillPanel({ onFill, onResults, disabled, onScanningChange, 
       />
       {step === 'notice' && (
         <View style={styles.box}>
-          <Text style={styles.text}>사진은 지출을 읽기 위해 Anthropic(미국)으로 보내고 저장하지 않아요</Text>
+          <Text style={styles.text}>사진은 지출을 읽기 위해 Anthropic(미국)으로 보내요. 펫계부는 저장하지 않고, Anthropic은 30일 안에 지워요</Text>
           <Button label="확인" onPress={() => void confirmNotice()} />
           <Button label="취소" variant="secondary" onPress={() => setStep('idle')} />
         </View>
